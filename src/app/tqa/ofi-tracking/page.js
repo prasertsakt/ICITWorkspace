@@ -616,11 +616,11 @@ export default function TqaOfiTrackingPage() {
 
       {/* Main Container */}
       <div style={{ maxWidth: '1360px', margin: '-1.5rem auto 0', padding: '0 1.5rem', position: 'relative', zIndex: 3 }}>
-        {/* 3-Round Tracking Architecture Dashboard */}
+        {/* 3-Round & Improvement Summary Architecture Dashboard */}
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
             gap: '1rem',
             marginBottom: '1.25rem',
           }}
@@ -803,9 +803,50 @@ export default function TqaOfiTrackingPage() {
               </div>
             </div>
           </div>
+
+          {/* Card 5: Improvement Summary Progress (สรุป กระบวนการ/สิ่ง ที่ได้ทำการปรับปรุง) */}
+          <div
+            style={{
+              background: '#FFFFFF',
+              borderRadius: '14px',
+              padding: '1.25rem',
+              border: '1px solid #E2E8F0',
+              borderTop: '3px solid #7C3AED',
+              boxShadow: '0 4px 12px rgba(0,0,0,0.03)',
+              display: 'flex',
+              flexDirection: 'column',
+              justifyContent: 'space-between',
+            }}
+          >
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <span style={{ width: '20px', height: '20px', borderRadius: '50%', background: '#F5F3FF', color: '#7C3AED', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.72rem', fontWeight: 800 }}>✨</span>
+                  <span style={{ fontSize: '0.85rem', fontWeight: 700, color: '#0F172A' }}>สรุปการปรับปรุง</span>
+                </div>
+                <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#7C3AED', background: '#F5F3FF', padding: '2px 8px', borderRadius: '999px', border: '1px solid #DDD6FE' }}>
+                  {stats.summary?.reportedPct || 0}% สรุปแล้ว
+                </span>
+              </div>
+              <div style={{ fontSize: '1.75rem', fontWeight: 800, color: '#7C3AED', marginTop: '6px' }}>
+                {stats.summary?.reported || 0} <span style={{ fontSize: '0.85rem', fontWeight: 500, color: '#94A3B8' }}>/ {stats.total} ข้อ</span>
+              </div>
+            </div>
+
+            <div style={{ marginTop: '10px' }}>
+              <div style={{ width: '100%', height: '6px', background: '#F1F5F9', borderRadius: '999px', overflow: 'hidden', marginBottom: '8px' }}>
+                <div style={{ width: `${stats.summary?.reportedPct || 0}%`, height: '100%', background: '#7C3AED', borderRadius: '999px', transition: 'width 0.3s ease' }} />
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.72rem', color: '#64748B' }}>
+                <span style={{ color: '#059669', fontWeight: 600 }}>เสร็จ {stats.summary?.completed || 0}</span>
+                <span style={{ color: '#2563EB', fontWeight: 600 }}>ทำอยู่ {stats.summary?.inProgress || 0}</span>
+                <span style={{ color: '#D97706', fontWeight: 600 }}>รอ {stats.summary?.pending || 0}</span>
+              </div>
+            </div>
+          </div>
         </div>
 
-        {/* 3-Round Pipeline Summary Banner */}
+        {/* 3-Round & Improvement Summary Banner */}
         {stats.total > 0 && (
           <div
             style={{
@@ -824,10 +865,10 @@ export default function TqaOfiTrackingPage() {
                 </div>
                 <div>
                   <span style={{ fontSize: '0.9rem', fontWeight: 800, color: '#0F172A' }}>
-                    ความก้าวหน้าการรายงานผลรวมทั้ง 3 รอบ (3 Tracking Rounds Fulfillment)
+                    ความก้าวหน้าการรายงานผล 3 รอบ & สรุปการปรับปรุง (Tracking Rounds & Improvement Summary)
                   </span>
                   <div style={{ fontSize: '0.75rem', color: '#64748B' }}>
-                    บันทึกผลแล้ว {stats.totalReportsSubmitted} จากเป้าหมาย {stats.totalReportsRequired} รายงาน ({stats.overallFulfillmentPct}%)
+                    รายงานผลแล้ว {stats.totalReportsSubmitted}/{stats.totalReportsRequired} ครั้ง ({stats.overallFulfillmentPct}%) • สรุปผลการปรับปรุงแล้ว {stats.summary?.reported || 0}/{stats.total} ข้อ ({stats.summary?.reportedPct || 0}%)
                   </div>
                 </div>
               </div>
