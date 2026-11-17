@@ -38,9 +38,16 @@ import { formatDateDDMMYYYYBE } from '@/lib/dateUtils';
 import TqaBulletList, { parseBulletItems } from '@/components/TqaBulletList';
 
 const ROUND_TABS = [
-  { key: 'round1', num: 1, label: 'รอบที่ 1', shortLabel: 'รอบ 1 (ครั้งที่ 1)' },
-  { key: 'round2', num: 2, label: 'รอบที่ 2', shortLabel: 'รอบ 2 (ครั้งที่ 2)' },
-  { key: 'round3', num: 3, label: 'รอบที่ 3', shortLabel: 'รอบ 3 (ครั้งที่ 3)' },
+  { key: 'round1', num: 1, label: 'รอบที่ 1', shortLabel: 'รอบ 1 (ครั้งที่ 1)', isSummary: false },
+  { key: 'round2', num: 2, label: 'รอบที่ 2', shortLabel: 'รอบ 2 (ครั้งที่ 2)', isSummary: false },
+  { key: 'round3', num: 3, label: 'รอบที่ 3', shortLabel: 'รอบ 3 (ครั้งที่ 3)', isSummary: false },
+  {
+    key: 'summary',
+    num: 'สรุป',
+    label: 'สรุป กระบวนการ/สิ่ง ที่ได้ทำการปรับปรุง',
+    shortLabel: 'สรุป กระบวนการ/สิ่ง ที่ได้ทำการปรับปรุง',
+    isSummary: true,
+  },
 ];
 
 export default function TqaOfiActionModal({
@@ -309,12 +316,13 @@ export default function TqaOfiActionModal({
       const updatedByName = currentPersonnel?.name || currentUser?.displayName || currentUser?.email || 'Admin';
       const nowIso = new Date().toISOString();
 
-      // Build updated rounds (step-based reporting)
+      // Build updated rounds (step-based reporting + improvement summary)
+      const roundIdentifier = activeRound === 'summary' ? 'summary' : (activeRound === 'round1' ? 1 : activeRound === 'round2' ? 2 : 3);
       const updatedRounds = {
         ...roundsData,
         [activeRound]: {
           ...roundsData[activeRound],
-          round: activeRound === 'round1' ? 1 : activeRound === 'round2' ? 2 : 3,
+          round: roundIdentifier,
           status: isReportFilled ? 'COMPLETED' : 'PENDING',
           actionReport: contentToSave,
           reportedBy: isReportFilled ? updatedByName : '',
@@ -329,13 +337,15 @@ export default function TqaOfiActionModal({
         status: computedStatus,
         rounds: updatedRounds,
         actionReport: contentToSave, // Store current active report for backward compatibility
+        improvementSummary: updatedRounds.summary?.actionReport || ofiItem.improvementSummary || '',
         lastReportedAt: nowIso,
         lastReportedBy: updatedByName,
       };
 
       await saveTqaOfiItem(payload, fiscalYear, updatedByName);
       setRoundsData(updatedRounds);
-      setSuccessMsg(`บันทึกรายงานผล ${ROUND_TABS.find((r) => r.key === activeRound)?.label} เรียบร้อยแล้ว`);
+      const currentTab = ROUND_TABS.find((r) => r.key === activeRound);
+      setSuccessMsg(`บันทึก ${currentTab?.isSummary ? 'สรุปการปรับปรุง' : `รายงานผล ${currentTab?.label}`} เรียบร้อยแล้ว`);
       if (onSaved) onSaved(payload);
       setTimeout(() => {
         onClose();
@@ -462,7 +472,7 @@ export default function TqaOfiActionModal({
             const rData = roundsData[tab.key] || {};
             const rStatus = rData.status || 'PENDING';
             const statusMeta = TQA_STATUS_CONFIG[rStatus] || TQA_STATUS_CONFIG.PENDING;
-            const hasReport = !!rData.actionReport;
+            const hasReport = !!(rData.actionReport && rData.actionReport.replace(/<[^>]*>/g, '').trim());
 
             return (
               <button
@@ -477,7 +487,7 @@ export default function TqaOfiActionModal({
                   borderTopLeftRadius: '10px',
                   borderTopRightRadius: '10px',
                   border: isActive ? '1px solid #E2E8F0' : '1px solid transparent',
-                  borderBottom: isActive ? '2px solid #6D28D9' : '1px solid transparent',
+                  borderBottom: isActive ? (tab.isSummary ? '2px solid #7C3AED' : '2px solid #6D28D9') : '1px solid transparent',
                   background: isActive ? '#FFFFFF' : 'transparent',
                   color: isActive ? '#6D28D9' : '#64748B',
                   fontWeight: isActive ? 800 : 600,
@@ -486,23 +496,34 @@ export default function TqaOfiActionModal({
                   transition: 'all 0.15s ease',
                   position: 'relative',
                   marginBottom: '-1px',
+                  whiteSpace: 'nowrap',
+                  flexShrink: 0,
                 }}
               >
                 <div
                   style={{
-                    width: '22px',
+                    width: tab.isSummary ? 'auto' : '22px',
                     height: '22px',
-                    borderRadius: '50%',
-                    background: isActive ? '#6D28D9' : '#E2E8F0',
-                    color: isActive ? '#FFFFFF' : '#64748B',
+                    padding: tab.isSummary ? '0 6px' : '0',
+                    borderRadius: tab.isSummary ? '6px' : '50%',
+                    background: isActive ? (tab.isSummary ? '#7C3AED' : '#6D28D9') : (tab.isSummary ? '#EDE9FE' : '#E2E8F0'),
+                    color: isActive ? '#FFFFFF' : (tab.isSummary ? '#7C3AED' : '#64748B'),
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    fontSize: '0.75rem',
+                    fontSize: tab.isSummary ? '0.7rem' : '0.75rem',
                     fontWeight: 800,
+                    gap: '3px',
                   }}
                 >
-                  {tab.num}
+                  {tab.isSummary ? (
+                    <>
+                      <Sparkles size={11} />
+                      <span style={{ fontSize: '0.7rem' }}>สรุป</span>
+                    </>
+                  ) : (
+                    tab.num
+                  )}
                 </div>
                 <span>{tab.label}</span>
 
@@ -514,16 +535,16 @@ export default function TqaOfiActionModal({
                       borderRadius: '999px',
                       fontSize: '0.7rem',
                       fontWeight: 700,
-                      background: '#ECFDF5',
-                      color: '#059669',
-                      border: '1px solid #A7F3D0',
+                      background: tab.isSummary ? '#F5F3FF' : '#ECFDF5',
+                      color: tab.isSummary ? '#7C3AED' : '#059669',
+                      border: tab.isSummary ? '1px solid #DDD6FE' : '1px solid #A7F3D0',
                       display: 'inline-flex',
                       alignItems: 'center',
                       gap: '3px',
                     }}
                   >
-                    <CheckCircle2 size={12} color="#059669" />
-                    รายงานแล้ว
+                    <CheckCircle2 size={12} color={tab.isSummary ? '#7C3AED' : '#059669'} />
+                    {tab.isSummary ? 'บันทึกแล้ว' : 'รายงานแล้ว'}
                   </span>
                 ) : (
                   <span
@@ -537,7 +558,7 @@ export default function TqaOfiActionModal({
                       border: '1px solid #E2E8F0',
                     }}
                   >
-                    ยังไม่รายงาน
+                    {tab.isSummary ? 'ยังไม่บันทึก' : 'ยังไม่รายงาน'}
                   </span>
                 )}
               </button>
@@ -738,7 +759,14 @@ export default function TqaOfiActionModal({
               {canEdit && activeRound !== 'round1' && (
                 <button
                   type="button"
-                  onClick={() => handleCopyFromPreviousRound(activeRound === 'round3' ? 'round2' : 'round1')}
+                  onClick={() => {
+                    const sourceKey = activeRound === 'summary'
+                      ? (roundsData.round3?.actionReport ? 'round3' : roundsData.round2?.actionReport ? 'round2' : 'round1')
+                      : activeRound === 'round3'
+                        ? 'round2'
+                        : 'round1';
+                    handleCopyFromPreviousRound(sourceKey);
+                  }}
                   style={{
                     display: 'inline-flex',
                     alignItems: 'center',
@@ -755,7 +783,14 @@ export default function TqaOfiActionModal({
                   title="คัดลอกข้อความรายงานจากรอบก่อนหน้าเพื่อนำมาปรับปรุงต่อ"
                 >
                   <Copy size={12} />
-                  <span>คัดลอกจาก {activeRound === 'round3' ? 'รอบที่ 2' : 'รอบที่ 1'}</span>
+                  <span>
+                    คัดลอกจาก{' '}
+                    {activeRound === 'summary'
+                      ? (roundsData.round3?.actionReport ? 'รอบที่ 3' : roundsData.round2?.actionReport ? 'รอบที่ 2' : 'รอบที่ 1')
+                      : activeRound === 'round3'
+                        ? 'รอบที่ 2'
+                        : 'รอบที่ 1'}
+                  </span>
                 </button>
               )}
             </div>
@@ -884,7 +919,11 @@ export default function TqaOfiActionModal({
                 color: '#0F172A',
                 outline: 'none',
               }}
-              placeholder={`พิมพ์รายละเอียดผลการดำเนินงานสำหรับ ${activeTabObj.label} (เช่น กิจกรรมที่ได้ดำเนินการ, ผลลัพธ์เชิงปริมาณ/คุณภาพ, หลักฐานอ้างอิง, อุปสรรคและแผนการขั้นถัดไป)...`}
+              placeholder={
+                activeTabObj.isSummary
+                  ? 'สรุปภาพรวมกระบวนการ สิ่งใหม่ หรือแนวทางที่ได้ทำการปรับปรุงพัฒนา (เช่น กระบวนการทำงานที่ปรับปรุง, เครื่องมือ/ระบบที่พัฒนาขึ้น, แนวปฏิบัติที่ดี, และผลสัมฤทธิ์ที่เกิดขึ้นอย่างเป็นรูปธรรม)...'
+                  : `พิมพ์รายละเอียดผลการดำเนินงานสำหรับ ${activeTabObj.label} (เช่น กิจกรรมที่ได้ดำเนินการ, ผลลัพธ์เชิงปริมาณ/คุณภาพ, หลักฐานอ้างอิง, อุปสรรคและแผนการขั้นถัดไป)...`
+              }
             />
 
             {/* Reporting Meta / Timestamp for current round */}
@@ -926,7 +965,7 @@ export default function TqaOfiActionModal({
           }}
         >
           <div style={{ fontSize: '0.8rem', color: '#64748B' }}>
-            กำลังรายงาน: <strong style={{ color: '#6D28D9' }}>{activeTabObj.label}</strong> (จาก 3 รอบการติดตาม)
+            กำลังรายงาน: <strong style={{ color: '#6D28D9' }}>{activeTabObj.label}</strong>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -961,7 +1000,7 @@ export default function TqaOfiActionModal({
                 ) : (
                   <>
                     <Save size={16} />
-                    <span>บันทึกผล {activeTabObj.label}</span>
+                    <span>{activeTabObj.isSummary ? 'บันทึกสรุปการปรับปรุง' : `บันทึกผล ${activeTabObj.label}`}</span>
                   </>
                 )}
               </button>

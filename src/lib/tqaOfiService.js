@@ -80,8 +80,8 @@ export function isTqaOfiTracked(item) {
 }
 
 /**
- * Helper: Normalize 3 Tracking Rounds for a TQA OFI Item
- * Supports 3 evaluation rounds (รอบที่ 1, รอบที่ 2, รอบที่ 3)
+ * Helper: Normalize Tracking Rounds and Improvement Summary for a TQA OFI Item
+ * Supports 3 evaluation rounds (รอบที่ 1, รอบที่ 2, รอบที่ 3) and Improvement Summary (สรุป กระบวนการ/สิ่ง ที่ได้ทำการปรับปรุง)
  */
 export function normalizeTqaRounds(item) {
   const createDefaultRound = (roundNum) => ({
@@ -106,10 +106,37 @@ export function normalizeTqaRounds(item) {
   const r2 = existingRounds.round2 || createDefaultRound(2);
   const r3 = existingRounds.round3 || createDefaultRound(3);
 
+  // Improvement Summary: สรุป กระบวนการ/สิ่ง ที่ได้ทำการปรับปรุง
+  const summaryRaw = existingRounds.summary || existingRounds.improvementSummary || item?.improvementSummary || {
+    round: 'summary',
+    status: 'PENDING',
+    actionReport: '',
+    reportedBy: '',
+    reportedAt: '',
+  };
+
+  const summaryObj = typeof summaryRaw === 'string'
+    ? {
+        round: 'summary',
+        status: summaryRaw.trim() ? 'COMPLETED' : 'PENDING',
+        actionReport: summaryRaw,
+        reportedBy: item?.lastReportedBy || '',
+        reportedAt: item?.lastReportedAt || '',
+      }
+    : {
+        round: 'summary',
+        status: 'PENDING',
+        actionReport: '',
+        reportedBy: '',
+        reportedAt: '',
+        ...summaryRaw,
+      };
+
   return {
     round1: { ...createDefaultRound(1), ...r1 },
     round2: { ...createDefaultRound(2), ...r2 },
     round3: { ...createDefaultRound(3), ...r3 },
+    summary: summaryObj,
   };
 }
 
@@ -125,18 +152,22 @@ export function getReportedRoundsCount(rounds) {
 }
 
 /**
- * Helper: Compute overall status from 3 rounds based on step-based progress (0/3, 1-2/3, 3/3)
+ * Helper: Compute overall status from rounds and summary
  */
 export function computeOverallStatus(rounds, manualOverride = null) {
   if (manualOverride && ['PENDING', 'IN_PROGRESS', 'COMPLETED'].includes(manualOverride)) {
     return manualOverride;
   }
   if (!rounds) return 'PENDING';
+  if (rounds.summary?.status === 'COMPLETED' || rounds.round3?.status === 'COMPLETED') {
+    return 'COMPLETED';
+  }
   const count = getReportedRoundsCount(rounds);
+  const hasSummary = !!(rounds.summary?.actionReport && rounds.summary.actionReport.replace(/<[^>]*>/g, '').trim());
   if (count === 3 || !!(rounds.round3?.actionReport && rounds.round3.actionReport.replace(/<[^>]*>/g, '').trim())) {
     return 'COMPLETED';
   }
-  if (count > 0) {
+  if (count > 0 || hasSummary) {
     return 'IN_PROGRESS';
   }
   return 'PENDING';
@@ -663,6 +694,7 @@ export async function duplicateTqaOfiFromPreviousYear(sourceYear, targetYear, up
       round1: { round: 1, status: 'PENDING', actionReport: '', reportedBy: '', reportedAt: '' },
       round2: { round: 2, status: 'PENDING', actionReport: '', reportedBy: '', reportedAt: '' },
       round3: { round: 3, status: 'PENDING', actionReport: '', reportedBy: '', reportedAt: '' },
+      summary: { round: 'summary', status: 'PENDING', actionReport: '', reportedBy: '', reportedAt: '' },
     },
     updatedAt: new Date().toISOString(),
     updatedBy: `คัดลอกจากปี ${sourceYear} โดย ${updatedByName}`,

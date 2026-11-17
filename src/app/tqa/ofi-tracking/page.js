@@ -163,6 +163,7 @@ export default function TqaOfiTrackingPage() {
     const round1Items = trackedItems.map((i) => normalizeTqaRounds(i).round1);
     const round2Items = trackedItems.map((i) => normalizeTqaRounds(i).round2);
     const round3Items = trackedItems.map((i) => normalizeTqaRounds(i).round3);
+    const summaryItems = trackedItems.map((i) => normalizeTqaRounds(i).summary);
 
     const calcRoundStats = (roundList) => {
       const reported = roundList.filter((r) => !!(r?.actionReport && r.actionReport.replace(/<[^>]*>/g, '').trim())).length;
@@ -177,6 +178,7 @@ export default function TqaOfiTrackingPage() {
     const round1 = calcRoundStats(round1Items);
     const round2 = calcRoundStats(round2Items);
     const round3 = calcRoundStats(round3Items);
+    const summaryStat = calcRoundStats(summaryItems);
 
     const totalReportsRequired = total * 3;
     const totalReportsSubmitted = round1.reported + round2.reported + round3.reported;
@@ -199,6 +201,7 @@ export default function TqaOfiTrackingPage() {
       round1,
       round2,
       round3,
+      summary: summaryStat,
       totalReportsRequired,
       totalReportsSubmitted,
       overallFulfillmentPct,
@@ -236,6 +239,8 @@ export default function TqaOfiTrackingPage() {
         if (itemRounds.round2?.actionReport) return false;
       } else if (selectedStatus === 'ROUND3_UNREPORTED') {
         if (itemRounds.round3?.actionReport) return false;
+      } else if (selectedStatus === 'SUMMARY_UNREPORTED') {
+        if (itemRounds.summary?.actionReport) return false;
       } else if (selectedStatus === 'ALL_ROUNDS_REPORTED') {
         if (!itemRounds.round1?.actionReport || !itemRounds.round2?.actionReport || !itemRounds.round3?.actionReport) {
           return false;
@@ -834,12 +839,13 @@ export default function TqaOfiTrackingPage() {
               </div>
             </div>
 
-            {/* 3 Phase Segmented Progress Bar */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '10px', paddingTop: '6px' }}>
+            {/* Tracking Rounds & Improvement Summary Segmented Progress Bar */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '10px', paddingTop: '6px' }}>
               {[
                 { round: 1, label: 'รอบที่ 1', color: '#10B981', bg: '#ECFDF5', data: stats.round1 },
                 { round: 2, label: 'รอบที่ 2', color: '#3B82F6', bg: '#EFF6FF', data: stats.round2 },
                 { round: 3, label: 'รอบที่ 3', color: '#EA580C', bg: '#FFF7ED', data: stats.round3 },
+                { round: 4, label: 'สรุปการปรับปรุง', color: '#7C3AED', bg: '#F5F3FF', data: stats.summary },
               ].map((ph) => (
                 <div key={ph.round} style={{ background: '#F8FAFC', padding: '8px 12px', borderRadius: '10px', border: '1px solid #E2E8F0' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px', fontSize: '0.78rem' }}>
@@ -1094,6 +1100,7 @@ export default function TqaOfiTrackingPage() {
               { id: 'ROUND1_UNREPORTED', label: '⏳ ค้างรายงานรอบ 1' },
               { id: 'ROUND2_UNREPORTED', label: '⏳ ค้างรายงานรอบ 2' },
               { id: 'ROUND3_UNREPORTED', label: '⏳ ค้างรายงานรอบ 3' },
+              { id: 'SUMMARY_UNREPORTED', label: '⏳ ค้างสรุปการปรับปรุง' },
               { id: 'ALL_ROUNDS_REPORTED', label: '✅ รายงานครบ 3 รอบ' },
             ].map((st) => (
               <button
@@ -1420,11 +1427,11 @@ export default function TqaOfiTrackingPage() {
                       {item.finding}
                     </div>
 
-                    {/* 3-Round Tracking Bar (การติดตามผล 3 รอบ) */}
+                    {/* 3-Round Tracking & Improvement Summary Bar */}
                     <div
                       style={{
                         display: 'grid',
-                        gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))',
+                        gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
                         gap: '8px',
                         background: '#F8FAFC',
                         padding: '8px 10px',
@@ -1433,9 +1440,10 @@ export default function TqaOfiTrackingPage() {
                       }}
                     >
                       {[
-                        { key: 'round1', num: 1, label: 'รอบที่ 1' },
-                        { key: 'round2', num: 2, label: 'รอบที่ 2' },
-                        { key: 'round3', num: 3, label: 'รอบที่ 3' },
+                        { key: 'round1', num: 1, label: 'รอบที่ 1', isSummary: false },
+                        { key: 'round2', num: 2, label: 'รอบที่ 2', isSummary: false },
+                        { key: 'round3', num: 3, label: 'รอบที่ 3', isSummary: false },
+                        { key: 'summary', num: '✨', label: 'สรุป กระบวนการ/สิ่ง ที่ได้ทำการปรับปรุง', isSummary: true },
                       ].map((r) => {
                         const rData = itemRounds[r.key] || {};
                         const hasReport = !!(rData.actionReport && rData.actionReport.trim());
@@ -1454,49 +1462,60 @@ export default function TqaOfiTrackingPage() {
                               justifyContent: 'space-between',
                               padding: '6px 10px',
                               borderRadius: '8px',
-                              border: `1px solid ${hasReport ? '#A7F3D0' : '#E2E8F0'}`,
-                              background: hasReport ? '#ECFDF5' : '#FFFFFF',
+                              border: `1px solid ${hasReport ? (r.isSummary ? '#C4B5FD' : '#A7F3D0') : (r.isSummary ? '#E9D5FF' : '#E2E8F0')}`,
+                              background: hasReport ? (r.isSummary ? '#F5F3FF' : '#ECFDF5') : '#FFFFFF',
                               cursor: 'pointer',
                               textAlign: 'left',
                               transition: 'all 0.15s ease',
                             }}
-                            title={`คลิกเพื่อดูหรือรายงานผล ${r.label}`}
+                            title={`คลิกเพื่อดูหรือบันทึก ${r.label}`}
                           >
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
                               <span
                                 style={{
-                                  width: '18px',
+                                  width: r.isSummary ? 'auto' : '18px',
                                   height: '18px',
-                                  borderRadius: '50%',
-                                  background: hasReport ? '#059669' : '#E2E8F0',
-                                  color: hasReport ? '#FFFFFF' : '#64748B',
+                                  padding: r.isSummary ? '0 5px' : '0',
+                                  borderRadius: r.isSummary ? '5px' : '50%',
+                                  background: hasReport ? (r.isSummary ? '#7C3AED' : '#059669') : (r.isSummary ? '#EDE9FE' : '#E2E8F0'),
+                                  color: hasReport ? '#FFFFFF' : (r.isSummary ? '#7C3AED' : '#64748B'),
                                   display: 'flex',
                                   alignItems: 'center',
                                   justifyContent: 'center',
                                   fontSize: '0.68rem',
                                   fontWeight: 800,
+                                  flexShrink: 0,
                                 }}
                               >
-                                {r.num}
+                                {r.isSummary ? <Sparkles size={11} /> : r.num}
                               </span>
-                              <span style={{ fontSize: '0.78rem', fontWeight: 800, color: hasReport ? '#065F46' : '#334155' }}>
+                              <span
+                                style={{
+                                  fontSize: '0.78rem',
+                                  fontWeight: 800,
+                                  color: hasReport ? (r.isSummary ? '#5B21B6' : '#065F46') : (r.isSummary ? '#6D28D9' : '#334155'),
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis',
+                                  whiteSpace: 'nowrap',
+                                }}
+                              >
                                 {r.label}
                               </span>
                             </div>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
                               <span
                                 style={{
                                   padding: '2px 7px',
                                   borderRadius: '999px',
                                   fontSize: '0.68rem',
                                   fontWeight: 700,
-                                  background: hasReport ? '#D1FAE5' : '#F1F5F9',
-                                  color: hasReport ? '#047857' : '#64748B',
+                                  background: hasReport ? (r.isSummary ? '#EDE9FE' : '#D1FAE5') : '#F1F5F9',
+                                  color: hasReport ? (r.isSummary ? '#6D28D9' : '#047857') : '#64748B',
                                 }}
                               >
-                                {hasReport ? 'รายงานแล้ว' : 'ยังไม่รายงาน'}
+                                {r.isSummary ? (hasReport ? 'บันทึกแล้ว' : 'ยังไม่บันทึก') : (hasReport ? 'รายงานแล้ว' : 'ยังไม่รายงาน')}
                               </span>
-                              {hasReport && <CheckCircle2 size={13} color="#059669" />}
+                              {hasReport && <CheckCircle2 size={13} color={r.isSummary ? '#7C3AED' : '#059669'} />}
                             </div>
                           </button>
                         );
@@ -1646,20 +1665,21 @@ export default function TqaOfiTrackingPage() {
                         </div>
                       )}
 
-                      {/* 3-Round Detailed Action Reports Section */}
+                      {/* 3-Round Detailed Action Reports & Improvement Summary Section */}
                       <div style={{ borderTop: '1px solid #CBD5E1', paddingTop: '10px' }}>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
                           <div style={{ fontWeight: 800, color: '#EA580C', display: 'flex', alignItems: 'center', gap: '6px' }}>
                             <Layers size={16} />
-                            <span>รายงานผลการดำเนินงาน 3 รอบ (3 Tracking Rounds):</span>
+                            <span>รายงานผลการดำเนินงาน 3 รอบ & สรุปการปรับปรุง:</span>
                           </div>
                         </div>
 
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '12px' }}>
                           {[
-                            { key: 'round1', num: 1, label: 'รอบที่ 1 (ครั้งที่ 1)' },
-                            { key: 'round2', num: 2, label: 'รอบที่ 2 (ครั้งที่ 2)' },
-                            { key: 'round3', num: 3, label: 'รอบที่ 3 (ครั้งที่ 3)' },
+                            { key: 'round1', num: 1, label: 'รอบที่ 1 (ครั้งที่ 1)', isSummary: false },
+                            { key: 'round2', num: 2, label: 'รอบที่ 2 (ครั้งที่ 2)', isSummary: false },
+                            { key: 'round3', num: 3, label: 'รอบที่ 3 (ครั้งที่ 3)', isSummary: false },
+                            { key: 'summary', num: '✨', label: 'สรุป กระบวนการ/สิ่ง ที่ได้ทำการปรับปรุง', isSummary: true },
                           ].map((r) => {
                             const rData = itemRounds[r.key] || {};
                             const hasReport = !!(rData.actionReport && rData.actionReport.trim());
@@ -1670,7 +1690,7 @@ export default function TqaOfiTrackingPage() {
                                 style={{
                                   background: '#FFFFFF',
                                   borderRadius: '10px',
-                                  border: `1px solid ${hasReport ? '#A7F3D0' : '#E2E8F0'}`,
+                                  border: `1px solid ${hasReport ? (r.isSummary ? '#C4B5FD' : '#A7F3D0') : (r.isSummary ? '#E9D5FF' : '#E2E8F0')}`,
                                   padding: '1rem',
                                   display: 'flex',
                                   flexDirection: 'column',
@@ -1679,7 +1699,8 @@ export default function TqaOfiTrackingPage() {
                               >
                                 <div>
                                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
-                                    <span style={{ fontWeight: 800, color: '#1E293B', fontSize: '0.85rem' }}>
+                                    <span style={{ fontWeight: 800, color: r.isSummary ? '#6D28D9' : '#1E293B', fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                                      {r.isSummary && <Sparkles size={13} color="#7C3AED" />}
                                       {r.label}
                                     </span>
                                     <span
@@ -1688,12 +1709,12 @@ export default function TqaOfiTrackingPage() {
                                         borderRadius: '999px',
                                         fontSize: '0.7rem',
                                         fontWeight: 700,
-                                        background: hasReport ? '#D1FAE5' : '#F1F5F9',
-                                        color: hasReport ? '#047857' : '#64748B',
-                                        border: `1px solid ${hasReport ? '#A7F3D0' : '#E2E8F0'}`,
+                                        background: hasReport ? (r.isSummary ? '#EDE9FE' : '#D1FAE5') : '#F1F5F9',
+                                        color: hasReport ? (r.isSummary ? '#6D28D9' : '#047857') : '#64748B',
+                                        border: `1px solid ${hasReport ? (r.isSummary ? '#DDD6FE' : '#A7F3D0') : '#E2E8F0'}`,
                                       }}
                                     >
-                                      {hasReport ? '🟢 รายงานแล้ว' : '⚪ ยังไม่รายงาน'}
+                                      {hasReport ? (r.isSummary ? '🟣 บันทึกแล้ว' : '🟢 รายงานแล้ว') : (r.isSummary ? '⚪ ยังไม่บันทึก' : '⚪ ยังไม่รายงาน')}
                                     </span>
                                   </div>
 
@@ -1707,15 +1728,15 @@ export default function TqaOfiTrackingPage() {
                                         maxHeight: '140px',
                                         overflowY: 'auto',
                                         padding: '6px 8px',
-                                        background: '#F8FAFC',
+                                        background: r.isSummary ? '#FAF5FF' : '#F8FAFC',
                                         borderRadius: '6px',
-                                        border: '1px solid #F1F5F9',
+                                        border: `1px solid ${r.isSummary ? '#F3E8FF' : '#F1F5F9'}`,
                                       }}
                                       dangerouslySetInnerHTML={{ __html: normalizeActionReportHtml(rData.actionReport) }}
                                     />
                                   ) : (
                                     <div style={{ fontSize: '0.8rem', color: '#94A3B8', fontStyle: 'italic', padding: '10px 0' }}>
-                                      ยังไม่มีการบันทึกรายงานผลในรอบนี้
+                                      {r.isSummary ? 'ยังไม่มีการบันทึกสรุปกระบวนการ/สิ่งที่ได้ทำการปรับปรุง' : 'ยังไม่มีการบันทึกรายงานผลในรอบนี้'}
                                     </div>
                                   )}
                                 </div>
@@ -1735,13 +1756,13 @@ export default function TqaOfiTrackingPage() {
                                       style={{
                                         background: 'none',
                                         border: 'none',
-                                        color: '#EA580C',
+                                        color: r.isSummary ? '#7C3AED' : '#EA580C',
                                         fontWeight: 700,
                                         fontSize: '0.75rem',
                                         cursor: 'pointer',
                                       }}
                                     >
-                                      {hasReport ? 'แก้ไขผลรอบนี้' : '+ รายงานผล'}
+                                      {hasReport ? (r.isSummary ? 'แก้ไขสรุปการปรับปรุง' : 'แก้ไขผลรอบนี้') : (r.isSummary ? '+ บันทึกสรุปการปรับปรุง' : '+ รายงานผล')}
                                     </button>
                                   )}
                                 </div>
