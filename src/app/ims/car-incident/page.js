@@ -166,14 +166,22 @@ export default function CarIncidentHubPage() {
 
     return iaAudits
       .filter((a) => {
-        // 1. Result must be NC (Non-Conformity) - checks report-level or any auditItem
-        const res = String(a.result || a.resultType || a.overallResult || '').toUpperCase().trim();
-        const hasNcItem = Array.isArray(a.auditItems) && a.auditItems.some((it) => String(it.result || '').toUpperCase().trim() === 'NC');
-        const isNC =
-          res === 'NC' ||
-          hasNcItem ||
-          (typeof a.findings === 'string' && a.findings.toUpperCase().includes('NC')) ||
-          (typeof a.resultDetails === 'string' && a.resultDetails.toUpperCase().includes('NC'));
+        // 1. Result must be NC (Non-Conformity) - checks per-item results first if present
+        const hasAuditItemsWithResult =
+          Array.isArray(a.auditItems) &&
+          a.auditItems.length > 0 &&
+          a.auditItems.some((it) => !!it.result);
+
+        const isNC = hasAuditItemsWithResult
+          ? a.auditItems.some((it) => String(it.result || '').toUpperCase().trim() === 'NC')
+          : (() => {
+              const res = String(a.result || a.resultType || a.overallResult || '').toUpperCase().trim();
+              return (
+                res === 'NC' ||
+                (typeof a.findings === 'string' && /\bNC\b/i.test(a.findings)) ||
+                (typeof a.resultDetails === 'string' && /\bNC\b/i.test(a.resultDetails))
+              );
+            })();
         if (!isNC) return false;
 
         // 2. Permission check: Admin, DCC, Lead Auditor can see and import all NCs

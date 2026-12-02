@@ -520,12 +520,22 @@ export default function CarIncidentModal({
         : []
     );
     setStandard(audit.isoStandard || audit.standard || IMS_STANDARDS[1] || 'ISO 9001:2015');
-    setClauses(audit.clauses || audit.clause || '');
-    const baseFindings = audit.findings || audit.description || '';
-    const itemPrefix = audit.sourceAuditItemId && audit.item ? `[รายการที่ ${audit.itemIndex || ''}: ${audit.item}]\n` : '';
-    setDescription(itemPrefix && !baseFindings.includes(audit.item) ? `${itemPrefix}${baseFindings}`.trim() : baseFindings);
+    // Fallback extraction if raw unexpanded audit with auditItems is passed
+    const firstNcItem =
+      !audit.sourceAuditItemId && Array.isArray(audit.auditItems)
+        ? audit.auditItems.find((it) => String(it.result || '').toUpperCase().trim() === 'NC')
+        : null;
+    const resolvedClauses = firstNcItem ? (firstNcItem.clauses || audit.clauses || '') : (audit.clauses || audit.clause || '');
+    const resolvedItemText = firstNcItem ? (firstNcItem.item || '') : (audit.item || '');
+    const baseFindings = firstNcItem
+      ? (firstNcItem.findings || audit.findings || audit.description || '')
+      : (audit.findings || audit.description || '');
+    const itemLabel = audit.itemIndex || (firstNcItem ? (audit.auditItems.indexOf(firstNcItem) + 1) : '');
+    const itemPrefix = (audit.sourceAuditItemId || firstNcItem) && resolvedItemText ? `[รายการที่ ${itemLabel}: ${resolvedItemText}]\n` : '';
+    setClauses(resolvedClauses);
+    setDescription(itemPrefix && !baseFindings.includes(resolvedItemText) ? `${itemPrefix}${baseFindings}`.trim() : baseFindings);
     setSourceAuditId(audit.sourceAuditId || audit.id);
-    setSourceAuditItemId(audit.sourceAuditItemId || null);
+    setSourceAuditItemId(audit.sourceAuditItemId || firstNcItem?.id || null);
     setSourceAuditCode(audit.auditCode || audit.docNumber || audit.id);
 
     // Populate Requesters from Auditors
