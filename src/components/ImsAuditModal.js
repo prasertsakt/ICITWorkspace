@@ -1278,15 +1278,17 @@ export default function ImsAuditModal({
               </button>
             </div>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
-              {(formData.auditItems || []).map((auditItem, idx) => (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+              {(formData.auditItems || []).map((auditItem, idx) => {
+                const itemResult = auditItem.result || 'C';
+                return (
                 <div
                   key={auditItem.id || idx}
                   style={{
                     background: '#F8FAFC',
-                    borderRadius: '10px',
+                    borderRadius: '12px',
                     padding: '1rem',
-                    border: '1px solid #CBD5E1',
+                    border: '1.5px solid #CBD5E1',
                     position: 'relative',
                   }}
                 >
@@ -1425,285 +1427,213 @@ export default function ImsAuditModal({
                       }}
                     />
                   </div>
-                </div>
-              ))}
-            </div>
-          </div>
 
-          {/* Section 5: การประเมินผลการตรวจ (Findings & Recommendation) */}
-          {/* Locked until Lead Internal Auditor approves the audit plan */}
-          <div
-            style={{
-              background: isApproved ? '#F0FDF4' : '#F8FAFC',
-              borderRadius: '0.875rem',
-              padding: '1.25rem',
-              marginBottom: '1rem',
-              border: `1.5px solid ${isApproved ? '#86EFAC' : '#E2E8F0'}`,
-            }}
-          >
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                marginBottom: isApproved ? '1rem' : '0.5rem',
-              }}
-            >
-              <h3
-                style={{
-                  fontSize: '1rem',
-                  fontWeight: 700,
-                  color: isApproved ? '#15803D' : '#64748B',
-                  margin: 0,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.5rem',
-                }}
-              >
-                <CheckSquare size={18} />
-                <span>บันทึกผลการตรวจติดตาม (Audit Findings & Result)</span>
-              </h3>
-              {isApproved ? (
-                <span
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                    padding: '3px 8px',
-                    borderRadius: '6px',
-                    background: '#DCFCE7',
-                    color: '#15803D',
-                    fontSize: '0.75rem',
-                    fontWeight: 700,
-                  }}
-                >
-                  <CheckCircle2 size={13} /> Approved by Lead IA (เปิดให้บันทึกผลตรวจ)
-                </span>
-              ) : (
-                <span
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                    padding: '3px 8px',
-                    borderRadius: '6px',
-                    background: '#FEF3C7',
-                    color: '#92400E',
-                    fontSize: '0.75rem',
-                    fontWeight: 600,
-                  }}
-                >
-                  <Lock size={13} /> ล็อกการบันทึก
-                </span>
-              )}
-            </div>
-
-            {!isApproved ? (
-              <div
-                style={{
-                  marginTop: '0.75rem',
-                  padding: '1.15rem 1.25rem',
-                  background: '#FFFBEB',
-                  border: '1.5px dashed #FDE68A',
-                  borderRadius: '10px',
-                  display: 'flex',
-                  alignItems: 'flex-start',
-                  gap: '12px',
-                }}
-              >
-                <div
-                  style={{
-                    width: '36px',
-                    height: '36px',
-                    borderRadius: '8px',
-                    background: '#FEF3C7',
-                    color: '#D97706',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    flexShrink: 0,
-                  }}
-                >
-                  <Lock size={20} />
-                </div>
-                <div>
-                  <div style={{ fontSize: '0.925rem', fontWeight: 700, color: '#92400E', marginBottom: '2px' }}>
-                    ส่วนนี้จะเปิดให้บันทึกได้หลังจาก Lead IA อนุมัติแล้วเท่านั้น
-                  </div>
-                  <p style={{ margin: 0, fontSize: '0.85rem', color: '#B45309', lineHeight: 1.5 }}>
-                    ท่านสามารถบันทึกและส่งแผนการตรวจติดตาม (Scope, หัวข้อ, ข้อตรวจ, ข้อกำหนด) เพื่อให้ Lead Internal Auditor อนุมัติก่อน เมื่อได้รับการอนุมัติแล้ว จึงจะสามารถบันทึกสิ่งที่ตรวจพบ (Findings), ข้อเสนอแนะ (Recommendation) และผลการตรวจ (C / NC / OFI) ได้
-                  </p>
-                </div>
-              </div>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                {(formData.auditItems || []).map((auditItem, idx) => {
-                  const itemResult = auditItem.result || 'C';
-                  return (
+                  {/* บันทึกผลการตรวจติดตาม ของรายการนี้ (อยู่ต่อจาก Audit Item ที่เกี่ยวข้อง) */}
+                  <div
+                    style={{
+                      marginTop: '1rem',
+                      padding: '0.95rem 1rem',
+                      borderRadius: '10px',
+                      background: isApproved ? '#F0FDF4' : '#FFFBEB',
+                      border: `1.5px solid ${isApproved ? '#86EFAC' : '#FDE68A'}`,
+                    }}
+                  >
                     <div
-                      key={auditItem.id || idx}
                       style={{
-                        background: '#FFFFFF',
-                        border: '1.5px solid #CBD5E1',
-                        borderRadius: '12px',
-                        padding: '1rem 1.15rem',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        marginBottom: isApproved ? '0.75rem' : '0.4rem',
+                        flexWrap: 'wrap',
+                        gap: '6px',
                       }}
                     >
-                      {/* Item Header */}
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '0.85rem', flexWrap: 'wrap', paddingBottom: '0.6rem', borderBottom: '1px dashed #E2E8F0' }}>
+                      <span
+                        style={{
+                          fontSize: '0.875rem',
+                          fontWeight: 700,
+                          color: isApproved ? '#15803D' : '#92400E',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '6px',
+                        }}
+                      >
+                        <CheckSquare size={16} />
+                        <span>บันทึกผลการตรวจติดตาม — รายการที่ {idx + 1}</span>
+                      </span>
+                      {isApproved ? (
                         <span
                           style={{
-                            fontSize: '0.775rem',
-                            fontWeight: 800,
-                            color: '#0284C7',
-                            background: '#E0F2FE',
-                            padding: '2px 10px',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '4px',
+                            padding: '2px 8px',
                             borderRadius: '6px',
-                            flexShrink: 0,
-                          }}
-                        >
-                          รายการที่ {idx + 1}
-                        </span>
-                        <span style={{ fontSize: '0.875rem', fontWeight: 700, color: '#0F172A', lineHeight: 1.4 }}>
-                          {auditItem.item?.trim() || '(ยังไม่ได้ระบุรายละเอียด Item)'}
-                        </span>
-                        {auditItem.clauses?.trim() && (
-                          <span style={{ fontSize: '0.75rem', color: '#0369A1', fontWeight: 600, background: '#F0F9FF', padding: '2px 8px', borderRadius: '6px', border: '1px solid #BAE6FD' }}>
-                            Clauses: {auditItem.clauses.trim()}
-                          </span>
-                        )}
-                      </div>
-
-                      {/* Findings per Item */}
-                      <div style={{ marginBottom: '0.85rem' }}>
-                        <label
-                          style={{
-                            display: 'block',
-                            fontSize: '0.85rem',
-                            fontWeight: 600,
-                            color: '#334155',
-                            marginBottom: '0.35rem',
-                          }}
-                        >
-                          Findings (สิ่งที่ตรวจพบ)
-                        </label>
-                        <textarea
-                          rows={3}
-                          placeholder={`ระบุข้อเท็จจริง สิ่งที่พบในการตรวจติดตามสำหรับรายการที่ ${idx + 1}...`}
-                          value={auditItem.findings || ''}
-                          onChange={(e) => handleAuditItemChange(idx, 'findings', e.target.value)}
-                          style={{
-                            width: '100%',
-                            padding: '0.6rem 0.75rem',
-                            borderRadius: '8px',
-                            border: '1px solid #CBD5E1',
-                            fontSize: '0.9rem',
-                            background: '#FFFFFF',
-                            fontFamily: 'inherit',
-                          }}
-                        />
-                      </div>
-
-                      {/* Recommendation per Item */}
-                      <div style={{ marginBottom: '0.85rem' }}>
-                        <label
-                          style={{
-                            display: 'block',
-                            fontSize: '0.85rem',
-                            fontWeight: 600,
-                            color: '#334155',
-                            marginBottom: '0.35rem',
-                          }}
-                        >
-                          Recommendation (ข้อเสนอแนะ)
-                        </label>
-                        <textarea
-                          rows={2}
-                          placeholder={`ระบุข้อเสนอแนะเพื่อการปรับปรุงสำหรับรายการที่ ${idx + 1}...`}
-                          value={auditItem.recommendation || ''}
-                          onChange={(e) => handleAuditItemChange(idx, 'recommendation', e.target.value)}
-                          style={{
-                            width: '100%',
-                            padding: '0.6rem 0.75rem',
-                            borderRadius: '8px',
-                            border: '1px solid #CBD5E1',
-                            fontSize: '0.9rem',
-                            background: '#FFFFFF',
-                            fontFamily: 'inherit',
-                          }}
-                        />
-                      </div>
-
-                      {/* Result Output per Item */}
-                      <div>
-                        <label
-                          style={{
-                            display: 'block',
-                            fontSize: '0.85rem',
+                            background: '#DCFCE7',
+                            color: '#15803D',
+                            fontSize: '0.72rem',
                             fontWeight: 700,
-                            color: '#334155',
-                            marginBottom: '0.4rem',
                           }}
                         >
-                          ประเภทความไม่สอดคล้องที่พบ (Result Output) <span style={{ color: '#EF4444' }}>*</span>
-                        </label>
-                        <div
+                          <CheckCircle2 size={12} /> Approved by Lead IA
+                        </span>
+                      ) : (
+                        <span
                           style={{
-                            display: 'grid',
-                            gridTemplateColumns: 'repeat(3, 1fr)',
-                            gap: '0.6rem',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '4px',
+                            padding: '2px 8px',
+                            borderRadius: '6px',
+                            background: '#FEF3C7',
+                            color: '#92400E',
+                            fontSize: '0.72rem',
+                            fontWeight: 600,
                           }}
                         >
-                          {Object.values(IMS_RESULT_TYPES).map((res) => {
-                            const isSelected = itemResult === res.code;
-                            return (
-                              <button
-                                key={res.code}
-                                type="button"
-                                onClick={() => handleAuditItemChange(idx, 'result', res.code)}
-                                style={{
-                                  padding: '0.6rem 0.5rem',
-                                  borderRadius: '8px',
-                                  border: `2px solid ${isSelected ? res.color : '#CBD5E1'}`,
-                                  background: isSelected ? res.bg : '#FFFFFF',
-                                  cursor: 'pointer',
-                                  display: 'flex',
-                                  flexDirection: 'column',
-                                  alignItems: 'center',
-                                  justifyContent: 'center',
-                                  gap: '2px',
-                                  transition: 'all 0.15s ease',
-                                }}
-                              >
-                                <span
-                                  style={{
-                                    fontSize: '1.05rem',
-                                    fontWeight: 800,
-                                    color: res.color,
-                                  }}
-                                >
-                                  {res.code}
-                                </span>
-                                <span
-                                  style={{
-                                    fontSize: '0.72rem',
-                                    fontWeight: 600,
-                                    color: isSelected ? res.color : '#64748B',
-                                    textAlign: 'center',
-                                  }}
-                                >
-                                  {res.code === 'C' ? 'Conformity' : res.code === 'NC' ? 'Non-Conformity' : 'OFI (Improvement)'}
-                                </span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
+                          <Lock size={12} /> รอ Lead IA อนุมัติแผนตรวจ
+                        </span>
+                      )}
                     </div>
-                  );
-                })}
-              </div>
-            )}
+
+                    {!isApproved ? (
+                      <p style={{ margin: 0, fontSize: '0.8rem', color: '#B45309', lineHeight: 1.45 }}>
+                        ส่วนบันทึก Findings, Recommendation และ Result Output (C / NC / OFI) จะเปิดให้กรอกหลังจาก Lead Internal Auditor อนุมัติแผนการตรวจแล้ว
+                      </p>
+                    ) : (
+                      <>
+                        {/* Findings per Item */}
+                        <div style={{ marginBottom: '0.75rem' }}>
+                          <label
+                            style={{
+                              display: 'block',
+                              fontSize: '0.825rem',
+                              fontWeight: 600,
+                              color: '#334155',
+                              marginBottom: '0.3rem',
+                            }}
+                          >
+                            Findings (สิ่งที่ตรวจพบ)
+                          </label>
+                          <textarea
+                            rows={3}
+                            placeholder={`ระบุข้อเท็จจริง สิ่งที่พบในการตรวจติดตามสำหรับรายการที่ ${idx + 1}...`}
+                            value={auditItem.findings || ''}
+                            onChange={(e) => handleAuditItemChange(idx, 'findings', e.target.value)}
+                            style={{
+                              width: '100%',
+                              padding: '0.6rem 0.75rem',
+                              borderRadius: '8px',
+                              border: '1px solid #CBD5E1',
+                              fontSize: '0.875rem',
+                              background: '#FFFFFF',
+                              fontFamily: 'inherit',
+                            }}
+                          />
+                        </div>
+
+                        {/* Recommendation per Item */}
+                        <div style={{ marginBottom: '0.75rem' }}>
+                          <label
+                            style={{
+                              display: 'block',
+                              fontSize: '0.825rem',
+                              fontWeight: 600,
+                              color: '#334155',
+                              marginBottom: '0.3rem',
+                            }}
+                          >
+                            Recommendation (ข้อเสนอแนะ)
+                          </label>
+                          <textarea
+                            rows={2}
+                            placeholder={`ระบุข้อเสนอแนะเพื่อการปรับปรุงสำหรับรายการที่ ${idx + 1}...`}
+                            value={auditItem.recommendation || ''}
+                            onChange={(e) => handleAuditItemChange(idx, 'recommendation', e.target.value)}
+                            style={{
+                              width: '100%',
+                              padding: '0.6rem 0.75rem',
+                              borderRadius: '8px',
+                              border: '1px solid #CBD5E1',
+                              fontSize: '0.875rem',
+                              background: '#FFFFFF',
+                              fontFamily: 'inherit',
+                            }}
+                          />
+                        </div>
+
+                        {/* Result Output per Item */}
+                        <div>
+                          <label
+                            style={{
+                              display: 'block',
+                              fontSize: '0.825rem',
+                              fontWeight: 700,
+                              color: '#334155',
+                              marginBottom: '0.35rem',
+                            }}
+                          >
+                            ประเภทความไม่สอดคล้องที่พบ (Result Output) <span style={{ color: '#EF4444' }}>*</span>
+                          </label>
+                          <div
+                            style={{
+                              display: 'grid',
+                              gridTemplateColumns: 'repeat(3, 1fr)',
+                              gap: '0.55rem',
+                            }}
+                          >
+                            {Object.values(IMS_RESULT_TYPES).map((res) => {
+                              const isSelected = itemResult === res.code;
+                              return (
+                                <button
+                                  key={res.code}
+                                  type="button"
+                                  onClick={() => handleAuditItemChange(idx, 'result', res.code)}
+                                  style={{
+                                    padding: '0.55rem 0.45rem',
+                                    borderRadius: '8px',
+                                    border: `2px solid ${isSelected ? res.color : '#CBD5E1'}`,
+                                    background: isSelected ? res.bg : '#FFFFFF',
+                                    cursor: 'pointer',
+                                    display: 'flex',
+                                    flexDirection: 'column',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    gap: '2px',
+                                    transition: 'all 0.15s ease',
+                                  }}
+                                >
+                                  <span
+                                    style={{
+                                      fontSize: '1rem',
+                                      fontWeight: 800,
+                                      color: res.color,
+                                    }}
+                                  >
+                                    {res.code}
+                                  </span>
+                                  <span
+                                    style={{
+                                      fontSize: '0.7rem',
+                                      fontWeight: 600,
+                                      color: isSelected ? res.color : '#64748B',
+                                      textAlign: 'center',
+                                    }}
+                                  >
+                                    {res.code === 'C' ? 'Conformity' : res.code === 'NC' ? 'Non-Conformity' : 'OFI (Improvement)'}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                </div>
+                );
+              })}
+            </div>
           </div>
 
           {/* Footer Actions */}
