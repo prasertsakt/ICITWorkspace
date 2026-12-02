@@ -253,16 +253,21 @@ export default function CarIncidentHubPage() {
         return false;
       }
 
-      // Topic Filter
-      if (topicFilter !== 'ALL' && item.topic !== topicFilter) {
-        return false;
+      // Topic Filter (supports both single topic string and topics array)
+      if (topicFilter !== 'ALL') {
+        const hasTopicMatch = Array.isArray(item.topics)
+          ? item.topics.includes(topicFilter)
+          : item.topic === topicFilter;
+        if (!hasTopicMatch && item.topic !== topicFilter) {
+          return false;
+        }
       }
 
       // Search Query
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase().trim();
         const docNo = (item.docNumber || '').toLowerCase();
-        const top = (item.topic || '').toLowerCase();
+        const top = `${item.topic || ''} ${Array.isArray(item.topics) ? item.topics.join(' ') : ''}`.toLowerCase();
         const desc = (item.description || '').toLowerCase();
         const reqNames = (item.requesters || []).map((r) => (r.name || '').toLowerCase()).join(' ');
         const recNames = (item.requestees || []).map((r) => (r.name || '').toLowerCase()).join(' ');
@@ -1104,7 +1109,17 @@ export default function CarIncidentHubPage() {
                       {/* Standard & Topic */}
                       <td style={{ padding: '12px 16px' }}>
                         <div style={{ fontWeight: 700, color: '#1E293B', marginBottom: '2px' }}>
-                          {item.topic}
+                          {Array.isArray(item.topics) && item.topics.length > 1 ? (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                              {item.topics.map((t, idx) => (
+                                <span key={idx} style={{ fontSize: '0.825rem', lineHeight: 1.35 }}>
+                                  {idx + 1}. {t}
+                                </span>
+                              ))}
+                            </div>
+                          ) : (
+                            item.topic
+                          )}
                         </div>
                         <div style={{ fontSize: '0.75rem', color: '#64748B' }}>
                           {item.standard} {item.clauses ? `(ข้อ ${item.clauses})` : ''}

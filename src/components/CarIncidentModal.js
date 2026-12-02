@@ -130,7 +130,11 @@ export default function CarIncidentModal({
   const [docNumber, setDocNumber] = useState(record?.docNumber || '');
   const [status, setStatus] = useState(record?.status || CAR_INCIDENT_STATUS.NOT_YET_APPROVED);
   const [standard, setStandard] = useState(record?.standard || IMS_STANDARDS[1] || 'ISO 9001:2015');
-  const [topic, setTopic] = useState(record?.topic || IMS_AUDIT_TOPICS[0] || '');
+  const [topics, setTopics] = useState(() => {
+    if (Array.isArray(record?.topics) && record.topics.length > 0) return record.topics;
+    if (record?.topic) return [record.topic];
+    return IMS_AUDIT_TOPICS[0] ? [IMS_AUDIT_TOPICS[0]] : [];
+  });
   const [clauses, setClauses] = useState(record?.clauses || '');
 
   // Subscribe to dynamic audit topics
@@ -370,7 +374,15 @@ export default function CarIncidentModal({
       setDocNumber(record.docNumber || '');
       setStatus(record.status || CAR_INCIDENT_STATUS.NOT_YET_APPROVED);
       setStandard(record.standard || IMS_STANDARDS[1] || 'ISO 9001:2015');
-      setTopic(record.topic || IMS_AUDIT_TOPICS[0] || '');
+      setTopics(
+        Array.isArray(record.topics) && record.topics.length > 0
+          ? record.topics
+          : record.topic
+          ? [record.topic]
+          : IMS_AUDIT_TOPICS[0]
+          ? [IMS_AUDIT_TOPICS[0]]
+          : []
+      );
       setClauses(record.clauses || '');
 
       setRequesters(record.requesters || []);
@@ -420,7 +432,7 @@ export default function CarIncidentModal({
       setDocNumber('');
       setStatus(CAR_INCIDENT_STATUS.NOT_YET_APPROVED);
       setStandard(IMS_STANDARDS[1] || 'ISO 9001:2015');
-      setTopic(IMS_AUDIT_TOPICS[0] || '');
+      setTopics(IMS_AUDIT_TOPICS[0] ? [IMS_AUDIT_TOPICS[0]] : []);
       setClauses('');
 
       // Auto-set current user as requester if not specified
@@ -496,7 +508,15 @@ export default function CarIncidentModal({
     if (!audit) return;
     const targetYr = String(audit.auditYear || audit.fiscalYear || audit.year || '2568');
     setFiscalYear(targetYr);
-    setTopic(audit.topic || IMS_AUDIT_TOPICS[0] || '');
+    setTopics(
+      Array.isArray(audit.topics) && audit.topics.length > 0
+        ? audit.topics
+        : audit.topic
+        ? [audit.topic]
+        : IMS_AUDIT_TOPICS[0]
+        ? [IMS_AUDIT_TOPICS[0]]
+        : []
+    );
     setStandard(audit.isoStandard || audit.standard || IMS_STANDARDS[1] || 'ISO 9001:2015');
     setClauses(audit.clauses || audit.clause || '');
     setDescription(audit.findings || audit.description || '');
@@ -755,8 +775,9 @@ export default function CarIncidentModal({
     setErrorMsg('');
 
     // Validation
-    if (!topic) {
-      setErrorMsg('กรุณาเลือกหัวข้อตรวจติดตาม');
+    const cleanTopics = (topics || []).map((t) => (typeof t === 'string' ? t.trim() : '')).filter(Boolean);
+    if (cleanTopics.length === 0) {
+      setErrorMsg('กรุณาเลือกหัวข้อตรวจติดตามอย่างน้อย 1 หัวข้อ');
       modalBodyRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
@@ -800,7 +821,8 @@ export default function CarIncidentModal({
         docNumber,
         status: finalStatus,
         standard,
-        topic,
+        topic: cleanTopics.join(', '),
+        topics: cleanTopics,
         clauses,
         sourceAuditId,
         sourceAuditCode,
@@ -1402,29 +1424,131 @@ export default function CarIncidentModal({
                 </select>
               </div>
 
-              {/* Audit Topic (Predefined 23 Topics) */}
-              <div>
-                <label style={{ display: 'block', fontSize: '0.825rem', fontWeight: 700, color: '#334155', marginBottom: '0.35rem' }}>
-                  หัวข้อตรวจติดตาม (Audit Topic) <span style={{ color: '#DC2626' }}>*</span>
-                </label>
-                <select
-                  value={topic}
-                  onChange={(e) => setTopic(e.target.value)}
-                  disabled={!canEditPart1}
-                  style={{
-                    width: '100%',
-                    padding: '8px 12px',
-                    borderRadius: '8px',
-                    border: '1px solid #CBD5E1',
-                    fontSize: '0.85rem',
-                  }}
-                >
-                  {topicsList.map((top, idx) => (
-                    <option key={top} value={top}>
-                      {idx + 1}. {top}
-                    </option>
-                  ))}
-                </select>
+              {/* Audit Topic (Multi-select Predefined 23 Topics) */}
+              <div style={{ gridColumn: '1 / -1' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.4rem', flexWrap: 'wrap', gap: '8px' }}>
+                  <label style={{ fontSize: '0.825rem', fontWeight: 700, color: '#334155', margin: 0 }}>
+                    หัวข้อตรวจติดตาม (Audit Topic) <span style={{ color: '#DC2626' }}>*</span>
+                    <span style={{ fontSize: '0.75rem', fontWeight: 500, color: '#64748B', marginLeft: '6px' }}>
+                      (เลือกได้มากกว่า 1 หัวข้อ)
+                    </span>
+                  </label>
+                  <span
+                    style={{
+                      fontSize: '0.75rem',
+                      fontWeight: 700,
+                      padding: '2px 10px',
+                      borderRadius: '9999px',
+                      backgroundColor: topics.length > 0 ? '#ECFDF5' : '#FEF2F2',
+                      color: topics.length > 0 ? '#059669' : '#DC2626',
+                      border: `1px solid ${topics.length > 0 ? '#A7F3D0' : '#FECACA'}`,
+                    }}
+                  >
+                    เลือกแล้ว {topics.length} หัวข้อ
+                  </span>
+                </div>
+
+                {/* Selected Topic Chips */}
+                {topics.length > 0 && (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '8px' }}>
+                    {topics.map((selectedTop, idx) => (
+                      <span
+                        key={selectedTop}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '6px',
+                          padding: '4px 10px',
+                          borderRadius: '8px',
+                          backgroundColor: '#F0FDFA',
+                          border: '1px solid #99F6E4',
+                          color: '#0F766E',
+                          fontSize: '0.78rem',
+                          fontWeight: 700,
+                        }}
+                      >
+                        <span>{topics.length > 1 ? `${idx + 1}. ` : ''}{selectedTop}</span>
+                        {canEditPart1 && (
+                          <button
+                            type="button"
+                            onClick={() => setTopics((prev) => prev.filter((t) => t !== selectedTop))}
+                            style={{
+                              background: 'none',
+                              border: 'none',
+                              color: '#0D9488',
+                              cursor: 'pointer',
+                              padding: 0,
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                            }}
+                            title="นำหัวข้อนี้ออก"
+                          >
+                            <X size={13} />
+                          </button>
+                        )}
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                {/* Multi-select Checklist */}
+                {canEditPart1 && (
+                  <div
+                    style={{
+                      maxHeight: '165px',
+                      overflowY: 'auto',
+                      border: '1px solid #CBD5E1',
+                      borderRadius: '8px',
+                      backgroundColor: '#F8FAFC',
+                      padding: '6px',
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))',
+                      gap: '4px',
+                    }}
+                  >
+                    {topicsList.map((top, idx) => {
+                      const isChecked = topics.includes(top);
+                      return (
+                        <label
+                          key={top}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'flex-start',
+                            gap: '8px',
+                            padding: '6px 8px',
+                            borderRadius: '6px',
+                            cursor: 'pointer',
+                            backgroundColor: isChecked ? '#CCFBF1' : '#FFFFFF',
+                            border: isChecked ? '1px solid #5EEAD4' : '1px solid #E2E8F0',
+                            fontSize: '0.8rem',
+                            color: isChecked ? '#0F766E' : '#334155',
+                            fontWeight: isChecked ? 700 : 500,
+                            transition: 'all 0.12s ease',
+                          }}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            onChange={() => {
+                              setTopics((prev) =>
+                                prev.includes(top) ? prev.filter((t) => t !== top) : [...prev, top]
+                              );
+                            }}
+                            style={{
+                              accentColor: '#0D9488',
+                              marginTop: '2px',
+                              cursor: 'pointer',
+                              flexShrink: 0,
+                            }}
+                          />
+                          <span style={{ lineHeight: 1.35 }}>
+                            {idx + 1}. {top}
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
 
               {/* Clauses */}

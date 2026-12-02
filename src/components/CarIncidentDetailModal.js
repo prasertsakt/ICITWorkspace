@@ -318,7 +318,13 @@ export default function CarIncidentDetailModal({
               </span>
             </div>
             <div style={{ fontSize: '10pt', color: '#475569', marginTop: '4px' }}>
-              หัวข้อตรวจติดตาม: <strong>{record.topic}</strong> {record.clauses ? `(ข้อกำหนด: ${record.clauses})` : ''}
+              หัวข้อตรวจติดตาม:{' '}
+              <strong>
+                {Array.isArray(record.topics) && record.topics.length > 1
+                  ? record.topics.map((t, i) => `${i + 1}. ${t}`).join(' , ')
+                  : record.topic}
+              </strong>{' '}
+              {record.clauses ? `(ข้อกำหนด: ${record.clauses})` : ''}
             </div>
           </div>
 
