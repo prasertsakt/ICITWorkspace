@@ -371,29 +371,104 @@ export default function ImsAuditDetailModal({
                 {audit.topic}
               </div>
 
-              {/* Item (in Blue, matching screenshot) */}
-              <div style={{ color: '#64748B', fontWeight: 500 }}>Item</div>
-              <div style={{ color: '#0284C7', fontWeight: 500, lineHeight: 1.5 }}>
-                {audit.item || '-'}
-              </div>
+              {Array.isArray(audit.auditItems) && audit.auditItems.length > 1 ? (
+                <>
+                  <div style={{ color: '#64748B', fontWeight: 500 }}>
+                    รายการตรวจติดตาม
+                    <div style={{ fontSize: '0.75rem', color: '#0284C7', fontWeight: 700, marginTop: '2px' }}>
+                      ({audit.auditItems.length} รายการ)
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                    {audit.auditItems.map((it, idx) => (
+                      <div
+                        key={it.id || idx}
+                        style={{
+                          background: '#F8FAFC',
+                          border: '1px solid #E2E8F0',
+                          borderRadius: '10px',
+                          padding: '0.85rem 1rem',
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '0.45rem' }}>
+                          <span
+                            style={{
+                              fontSize: '0.75rem',
+                              fontWeight: 800,
+                              color: '#0284C7',
+                              background: '#E0F2FE',
+                              padding: '2px 8px',
+                              borderRadius: '6px',
+                            }}
+                          >
+                            รายการที่ {idx + 1}
+                          </span>
+                          {it.clauses && (
+                            <span
+                              style={{
+                                fontSize: '0.75rem',
+                                fontWeight: 700,
+                                color: '#0369A1',
+                                background: '#FFFFFF',
+                                border: '1px solid #BAE6FD',
+                                padding: '2px 8px',
+                                borderRadius: '6px',
+                              }}
+                            >
+                              Clauses: {it.clauses}
+                            </span>
+                          )}
+                        </div>
+                        <div style={{ color: '#0284C7', fontWeight: 600, lineHeight: 1.5, marginBottom: '0.4rem' }}>
+                          {it.item || '-'}
+                        </div>
+                        {it.expectedEvidence && (
+                          <div
+                            style={{
+                              fontSize: '0.85rem',
+                              color: '#334155',
+                              lineHeight: 1.55,
+                              whiteSpace: 'pre-line',
+                              borderTop: '1px dashed #CBD5E1',
+                              paddingTop: '0.4rem',
+                              marginTop: '0.35rem',
+                            }}
+                          >
+                            <span style={{ fontWeight: 700, color: '#64748B' }}>Expected Evidence: </span>
+                            {it.expectedEvidence}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <>
+                  {/* Item (in Blue, matching screenshot) */}
+                  <div style={{ color: '#64748B', fontWeight: 500 }}>Item</div>
+                  <div style={{ color: '#0284C7', fontWeight: 500, lineHeight: 1.5 }}>
+                    {(Array.isArray(audit.auditItems) && audit.auditItems[0]?.item) || audit.item || '-'}
+                  </div>
 
-              {/* Clauses (in Blue, matching screenshot) */}
-              <div style={{ color: '#64748B', fontWeight: 500 }}>Clauses</div>
-              <div style={{ color: '#0284C7', fontWeight: 600 }}>
-                {audit.clauses || '-'}
-              </div>
+                  {/* Clauses (in Blue, matching screenshot) */}
+                  <div style={{ color: '#64748B', fontWeight: 500 }}>Clauses</div>
+                  <div style={{ color: '#0284C7', fontWeight: 600 }}>
+                    {(Array.isArray(audit.auditItems) && audit.auditItems[0]?.clauses) || audit.clauses || '-'}
+                  </div>
 
-              {/* Expected Evidence */}
-              <div style={{ color: '#64748B', fontWeight: 500 }}>Expected Evidence</div>
-              <div
-                style={{
-                  color: '#334155',
-                  lineHeight: 1.6,
-                  whiteSpace: 'pre-line',
-                }}
-              >
-                {audit.expectedEvidence || '-'}
-              </div>
+                  {/* Expected Evidence */}
+                  <div style={{ color: '#64748B', fontWeight: 500 }}>Expected Evidence</div>
+                  <div
+                    style={{
+                      color: '#334155',
+                      lineHeight: 1.6,
+                      whiteSpace: 'pre-line',
+                    }}
+                  >
+                    {(Array.isArray(audit.auditItems) && audit.auditItems[0]?.expectedEvidence) || audit.expectedEvidence || '-'}
+                  </div>
+                </>
+              )}
 
               {/* Approved by Lead IA */}
               <div style={{ color: '#64748B', fontWeight: 500 }}>Approved by Lead IA</div>

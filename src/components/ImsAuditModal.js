@@ -46,6 +46,7 @@ export default function ImsAuditModal({
     auditors: [{ id: '', name: '', email: '', department: '' }],
     auditees: [{ id: '', name: '', department: '', email: '' }],
     topic: IMS_AUDIT_TOPICS[0] || '',
+    auditItems: [{ id: 'item-1', item: '', clauses: '', expectedEvidence: '' }],
     item: '',
     clauses: '',
     expectedEvidence: '',
@@ -193,6 +194,24 @@ export default function ImsAuditModal({
         }
       }
 
+      // 3. Parse Audit Items (supports both new auditItems array and legacy single item/clauses/expectedEvidence)
+      const existingAuditItems =
+        Array.isArray(auditData.auditItems) && auditData.auditItems.length > 0
+          ? auditData.auditItems.map((it, idx) => ({
+              id: it.id || `item-${idx + 1}`,
+              item: it.item || '',
+              clauses: it.clauses || '',
+              expectedEvidence: it.expectedEvidence || '',
+            }))
+          : [
+              {
+                id: 'item-1',
+                item: auditData.item || '',
+                clauses: auditData.clauses || '',
+                expectedEvidence: auditData.expectedEvidence || '',
+              },
+            ];
+
       setFormData({
         auditYear: auditData.auditYear || currentYear,
         isoStandard: auditData.isoStandard || 'IMS 9001/27001',
@@ -200,6 +219,7 @@ export default function ImsAuditModal({
         auditors: existingAuditors,
         auditees: existingAuditees,
         topic: auditData.topic || IMS_AUDIT_TOPICS[0],
+        auditItems: existingAuditItems,
         item: auditData.item || '',
         clauses: auditData.clauses || '',
         expectedEvidence: auditData.expectedEvidence || '',
@@ -217,6 +237,7 @@ export default function ImsAuditModal({
         auditors: [{ id: '', name: '', email: '', department: '' }],
         auditees: [{ id: '', name: '', department: '' }],
         topic: IMS_AUDIT_TOPICS[0] || '',
+        auditItems: [{ id: `item-${Date.now()}`, item: '', clauses: '', expectedEvidence: '' }],
         item: '',
         clauses: '',
         expectedEvidence: '',
@@ -315,6 +336,38 @@ export default function ImsAuditModal({
     });
   };
 
+  // Audit Items handlers (Section 4: รายละเอียดการตรวจติดตาม - supports > 1 items)
+  const handleAddAuditItem = () => {
+    setFormData((prev) => ({
+      ...prev,
+      auditItems: [
+        ...(prev.auditItems || []),
+        { id: `item-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, item: '', clauses: '', expectedEvidence: '' },
+      ],
+    }));
+  };
+
+  const handleRemoveAuditItem = (idx) => {
+    setFormData((prev) => {
+      const next = (prev.auditItems || []).filter((_, i) => i !== idx);
+      return {
+        ...prev,
+        auditItems:
+          next.length > 0
+            ? next
+            : [{ id: `item-${Date.now()}`, item: '', clauses: '', expectedEvidence: '' }],
+      };
+    });
+  };
+
+  const handleAuditItemChange = (idx, field, value) => {
+    setFormData((prev) => {
+      const next = [...(prev.auditItems || [])];
+      next[idx] = { ...next[idx], [field]: value };
+      return { ...prev, auditItems: next };
+    });
+  };
+
   const isApproved =
     auditData?.approvedByLeadIA ||
     auditData?.status === 'READY_FOR_AUDIT' ||
@@ -349,14 +402,53 @@ export default function ImsAuditModal({
       setErrorMsg('กรุณาเลือกหัวข้อที่รับการตรวจ');
       return;
     }
-    if (!formData.item.trim()) {
-      setErrorMsg('กรุณาระบุรายละเอียดข้อตรวจ (Item)');
+
+    const rawAuditItems = Array.isArray(formData.auditItems) ? formData.auditItems : [];
+    const validAuditItems = rawAuditItems
+      .map((it, idx) => ({
+        id: it.id || `item-${idx + 1}`,
+        item: (it.item || '').trim(),
+        clauses: (it.clauses || '').trim(),
+        expectedEvidence: (it.expectedEvidence || '').trim(),
+      }))
+      .filter((it) => it.item || it.clauses || it.expectedEvidence);
+
+    if (validAuditItems.length === 0) {
+      setErrorMsg('กรุณาระบุรายละเอียดข้อตรวจ (Item) อย่างน้อย 1 รายการ');
       return;
     }
-    if (!formData.clauses.trim()) {
-      setErrorMsg('กรุณาระบุข้อกำหนด (Clauses)');
+    const missingItemIndex = validAuditItems.findIndex((it) => !it.item);
+    if (missingItemIndex !== -1) {
+      setErrorMsg(`กรุณาระบุรายละเอียดข้อตรวจ (Item) ในรายการที่ ${missingItemIndex + 1}`);
       return;
     }
+    const missingClausesIndex = validAuditItems.findIndex((it) => !it.clauses);
+    if (missingClausesIndex !== -1) {
+      setErrorMsg(`กรุณาระบุข้อกำหนด (Clauses) ในรายการที่ ${missingClausesIndex + 1}`);
+      return;
+    }
+
+    // Build backward-compatible summary strings for legacy views, search, CAR/OFI import, and emails
+    const combinedItemText =
+      validAuditItems.length === 1
+        ? validAuditItems[0].item
+        : validAuditItems.map((it, i) => `${i + 1}. ${it.item}`).join('\n');
+
+    const uniqueClauses = [];
+    validAuditItems.forEach((it) => {
+      if (it.clauses && !uniqueClauses.includes(it.clauses)) {
+        uniqueClauses.push(it.clauses);
+      }
+    });
+    const combinedClausesText = uniqueClauses.join(', ');
+
+    const combinedExpectedEvidenceText =
+      validAuditItems.length === 1
+        ? validAuditItems[0].expectedEvidence
+        : validAuditItems
+            .map((it, i) => (it.expectedEvidence ? `${i + 1}. ${it.expectedEvidence}` : ''))
+            .filter(Boolean)
+            .join('\n\n');
 
     const isResubmitting = formData.status === 'RETURNED_FOR_REVISION';
     let newStatus = isResubmitting ? 'PENDING_LEAD_APPROVAL' : formData.status;
@@ -371,6 +463,10 @@ export default function ImsAuditModal({
       await onSave({
         ...(auditData || {}),
         ...formData,
+        auditItems: validAuditItems,
+        item: combinedItemText,
+        clauses: combinedClausesText,
+        expectedEvidence: combinedExpectedEvidenceText,
         auditors: validAuditors,
         auditor1Id: validAuditors[0]?.id || '',
         auditor1Name: validAuditors[0]?.name || '',
@@ -1103,94 +1199,198 @@ export default function ImsAuditModal({
               </select>
             </div>
 
-            {/* Item * */}
-            <div style={{ marginBottom: '1rem' }}>
-              <label
+            {/* Audit Items List (supports > 1 items) */}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.75rem', flexWrap: 'wrap', gap: '8px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <span style={{ fontSize: '0.875rem', fontWeight: 700, color: '#334155' }}>
+                  รายการตรวจติดตาม (Audit Items)
+                </span>
+                <span
+                  style={{
+                    fontSize: '0.75rem',
+                    fontWeight: 700,
+                    padding: '2px 8px',
+                    borderRadius: '999px',
+                    background: '#E0F2FE',
+                    color: '#0369A1',
+                  }}
+                >
+                  {(formData.auditItems || []).length} รายการ
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={handleAddAuditItem}
                 style={{
-                  display: 'block',
-                  fontSize: '0.875rem',
-                  fontWeight: 600,
-                  color: '#334155',
-                  marginBottom: '0.35rem',
-                }}
-              >
-                Item (หัวข้อย่อย / รายละเอียดการตรวจ) <span style={{ color: '#EF4444' }}>*</span>
-              </label>
-              <input
-                type="text"
-                placeholder="เช่น ตรวจสอบพื้นที่การทำงานของฝ่ายวิศวกรรมฯ - สอบถามการเข้าใช้งานเครื่องคอมพิวเตอร์ กรณีอยู่นอกสถานที่"
-                value={formData.item}
-                onChange={(e) => setFormData({ ...formData, item: e.target.value })}
-                style={{
-                  width: '100%',
-                  padding: '0.65rem 0.75rem',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                  padding: '6px 12px',
                   borderRadius: '8px',
-                  border: '1px solid #CBD5E1',
-                  fontSize: '0.925rem',
-                  background: '#FFFFFF',
+                  border: '1px solid #0284C7',
+                  background: '#F0F9FF',
+                  color: '#0369A1',
+                  fontSize: '0.8rem',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  transition: 'all 0.15s ease',
                 }}
-                required
-              />
+                title="เพิ่มรายการตรวจติดตาม (Item) เพิ่มเติม"
+              >
+                <Plus size={15} />
+                <span>เพิ่ม Item</span>
+              </button>
             </div>
 
-            {/* Clauses * */}
-            <div style={{ marginBottom: '1rem' }}>
-              <label
-                style={{
-                  display: 'block',
-                  fontSize: '0.875rem',
-                  fontWeight: 600,
-                  color: '#334155',
-                  marginBottom: '0.35rem',
-                }}
-              >
-                Clauses (ข้อกำหนดมาตรฐาน ISO) <span style={{ color: '#EF4444' }}>*</span>
-              </label>
-              <input
-                type="text"
-                placeholder="เช่น IS: A6.7, A7.9 หรือ ISO 9001: 7.5"
-                value={formData.clauses}
-                onChange={(e) => setFormData({ ...formData, clauses: e.target.value })}
-                style={{
-                  width: '100%',
-                  padding: '0.65rem 0.75rem',
-                  borderRadius: '8px',
-                  border: '1px solid #CBD5E1',
-                  fontSize: '0.925rem',
-                  background: '#FFFFFF',
-                }}
-                required
-              />
-            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+              {(formData.auditItems || []).map((auditItem, idx) => (
+                <div
+                  key={auditItem.id || idx}
+                  style={{
+                    background: '#F8FAFC',
+                    borderRadius: '10px',
+                    padding: '1rem',
+                    border: '1px solid #CBD5E1',
+                    position: 'relative',
+                  }}
+                >
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      marginBottom: '0.75rem',
+                    }}
+                  >
+                    <span
+                      style={{
+                        fontSize: '0.8rem',
+                        fontWeight: 800,
+                        color: '#0284C7',
+                        background: '#E0F2FE',
+                        padding: '2px 10px',
+                        borderRadius: '6px',
+                      }}
+                    >
+                      รายการที่ {idx + 1}
+                    </span>
 
-            {/* Expected Evidence */}
-            <div>
-              <label
-                style={{
-                  display: 'block',
-                  fontSize: '0.875rem',
-                  fontWeight: 600,
-                  color: '#334155',
-                  marginBottom: '0.35rem',
-                }}
-              >
-                Expected Evidence (หลักฐานที่คาดหวัง)
-              </label>
-              <textarea
-                rows={3}
-                placeholder="- โปรแกรมที่เข้าใช้งานมีความน่าเชื่อถือ&#10;- เจ้าของเครื่องควรเข้าถึงจากภายนอกได้เพียงผู้เดียว"
-                value={formData.expectedEvidence}
-                onChange={(e) => setFormData({ ...formData, expectedEvidence: e.target.value })}
-                style={{
-                  width: '100%',
-                  padding: '0.65rem 0.75rem',
-                  borderRadius: '8px',
-                  border: '1px solid #CBD5E1',
-                  fontSize: '0.925rem',
-                  background: '#FFFFFF',
-                  fontFamily: 'inherit',
-                }}
-              />
+                    {(formData.auditItems || []).length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveAuditItem(idx)}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '4px',
+                          background: '#FEE2E2',
+                          color: '#DC2626',
+                          border: '1px solid #FECACA',
+                          padding: '3px 9px',
+                          borderRadius: '6px',
+                          fontSize: '0.75rem',
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                        }}
+                        title={`ลบรายการที่ ${idx + 1}`}
+                      >
+                        <Trash2 size={13} />
+                        <span>ลบรายการ</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Item * */}
+                  <div style={{ marginBottom: '0.75rem' }}>
+                    <label
+                      style={{
+                        display: 'block',
+                        fontSize: '0.85rem',
+                        fontWeight: 600,
+                        color: '#334155',
+                        marginBottom: '0.3rem',
+                      }}
+                    >
+                      Item (หัวข้อย่อย / รายละเอียดการตรวจ) <span style={{ color: '#EF4444' }}>*</span>
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="เช่น ตรวจสอบพื้นที่การทำงานของฝ่ายวิศวกรรมฯ - สอบถามการเข้าใช้งานเครื่องคอมพิวเตอร์ กรณีอยู่นอกสถานที่"
+                      value={auditItem.item || ''}
+                      onChange={(e) => handleAuditItemChange(idx, 'item', e.target.value)}
+                      style={{
+                        width: '100%',
+                        padding: '0.6rem 0.75rem',
+                        borderRadius: '8px',
+                        border: '1px solid #CBD5E1',
+                        fontSize: '0.9rem',
+                        background: '#FFFFFF',
+                      }}
+                      required
+                    />
+                  </div>
+
+                  {/* Clauses * */}
+                  <div style={{ marginBottom: '0.75rem' }}>
+                    <label
+                      style={{
+                        display: 'block',
+                        fontSize: '0.85rem',
+                        fontWeight: 600,
+                        color: '#334155',
+                        marginBottom: '0.3rem',
+                      }}
+                    >
+                      Clauses (ข้อกำหนดมาตรฐาน ISO) <span style={{ color: '#EF4444' }}>*</span>
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="เช่น IS: A6.7, A7.9 หรือ ISO 9001: 7.5"
+                      value={auditItem.clauses || ''}
+                      onChange={(e) => handleAuditItemChange(idx, 'clauses', e.target.value)}
+                      style={{
+                        width: '100%',
+                        padding: '0.6rem 0.75rem',
+                        borderRadius: '8px',
+                        border: '1px solid #CBD5E1',
+                        fontSize: '0.9rem',
+                        background: '#FFFFFF',
+                      }}
+                      required
+                    />
+                  </div>
+
+                  {/* Expected Evidence */}
+                  <div>
+                    <label
+                      style={{
+                        display: 'block',
+                        fontSize: '0.85rem',
+                        fontWeight: 600,
+                        color: '#334155',
+                        marginBottom: '0.3rem',
+                      }}
+                    >
+                      Expected Evidence (หลักฐานที่คาดหวัง)
+                    </label>
+                    <textarea
+                      rows={2}
+                      placeholder="- โปรแกรมที่เข้าใช้งานมีความน่าเชื่อถือ&#10;- เจ้าของเครื่องควรเข้าถึงจากภายนอกได้เพียงผู้เดียว"
+                      value={auditItem.expectedEvidence || ''}
+                      onChange={(e) => handleAuditItemChange(idx, 'expectedEvidence', e.target.value)}
+                      style={{
+                        width: '100%',
+                        padding: '0.6rem 0.75rem',
+                        borderRadius: '8px',
+                        border: '1px solid #CBD5E1',
+                        fontSize: '0.9rem',
+                        background: '#FFFFFF',
+                        fontFamily: 'inherit',
+                      }}
+                    />
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
 

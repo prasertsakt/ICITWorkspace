@@ -197,8 +197,12 @@ export default function ImsAuditPage() {
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         const matchTopic = audit.topic?.toLowerCase().includes(q);
-        const matchItem = audit.item?.toLowerCase().includes(q);
-        const matchClauses = audit.clauses?.toLowerCase().includes(q);
+        const matchItem =
+          audit.item?.toLowerCase().includes(q) ||
+          (Array.isArray(audit.auditItems) && audit.auditItems.some((it) => it.item?.toLowerCase().includes(q)));
+        const matchClauses =
+          audit.clauses?.toLowerCase().includes(q) ||
+          (Array.isArray(audit.auditItems) && audit.auditItems.some((it) => it.clauses?.toLowerCase().includes(q)));
         const matchAuditor1 = audit.auditor1Name?.toLowerCase().includes(q);
         const matchAuditor2 = audit.auditor2Name?.toLowerCase().includes(q);
         const matchAuditors = Array.isArray(audit.auditors) && audit.auditors.some((a) => a.name?.toLowerCase().includes(q));
@@ -1335,10 +1339,29 @@ export default function ImsAuditPage() {
                               display: '-webkit-box',
                               WebkitLineClamp: 2,
                               WebkitBoxOrient: 'vertical',
+                              whiteSpace: 'pre-line',
                             }}
                           >
-                            {audit.item}
+                            {Array.isArray(audit.auditItems) && audit.auditItems.length > 1
+                              ? audit.auditItems.map((it, i) => `${i + 1}. ${it.item}`).join('\n')
+                              : (Array.isArray(audit.auditItems) && audit.auditItems[0]?.item) || audit.item}
                           </div>
+                          {Array.isArray(audit.auditItems) && audit.auditItems.length > 1 && (
+                            <span
+                              style={{
+                                display: 'inline-block',
+                                fontSize: '0.7rem',
+                                fontWeight: 700,
+                                color: '#0369A1',
+                                background: '#E0F2FE',
+                                padding: '1px 7px',
+                                borderRadius: '999px',
+                                marginTop: '3px',
+                              }}
+                            >
+                              {audit.auditItems.length} รายการตรวจ
+                            </span>
+                          )}
                           {audit.clauses && (
                             <div style={{ fontSize: '0.75rem', color: '#64748B', marginTop: '2px' }}>
                               ข้อกำหนด: <strong>{audit.clauses}</strong>

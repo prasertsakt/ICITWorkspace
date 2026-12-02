@@ -392,7 +392,7 @@ export function generateImsLeadNotificationHtml({ audit, recipientName = 'Lead I
                 </tr>
                 <tr>
                   <td style="padding: 8px 0; color: #64748B; font-weight: 600; vertical-align: top;">Item (ข้อตรวจ):</td>
-                  <td style="padding: 8px 0; color: #0284C7; vertical-align: top;">${audit.item || '-'}</td>
+                  <td style="padding: 8px 0; color: #0284C7; vertical-align: top; white-space: pre-line;">${audit.item || '-'}</td>
                 </tr>
                 <tr>
                   <td style="padding: 8px 0; color: #64748B; font-weight: 600; vertical-align: top;">Clauses (ข้อกำหนด):</td>
@@ -533,7 +533,7 @@ export function generateImsApprovalNotificationHtml({ audit, leadActorName = 'Le
                 </tr>
                 <tr>
                   <td style="padding: 8px 12px; color: #64748B; font-weight: 600;">Item (ข้อตรวจ):</td>
-                  <td style="padding: 8px 12px; color: #0284C7;">${audit.item || '-'}</td>
+                  <td style="padding: 8px 12px; color: #0284C7; vertical-align: top; white-space: pre-line;">${audit.item || '-'}</td>
                 </tr>
                 <tr>
                   <td style="padding: 8px 12px; color: #64748B; font-weight: 600;">Clauses:</td>
@@ -684,7 +684,7 @@ export function generateImsRevisionNotificationHtml({ audit, comment, leadActorN
                 </tr>
                 <tr>
                   <td style="padding: 6px 12px; color: #64748B; font-weight: 600;">Item (ข้อตรวจ):</td>
-                  <td style="padding: 6px 12px; color: #1E293B;">${audit.item || '-'}</td>
+                  <td style="padding: 6px 12px; color: #1E293B; vertical-align: top; white-space: pre-line;">${audit.item || '-'}</td>
                 </tr>
               </table>
 
@@ -864,7 +864,7 @@ export function generateImsEvaluationNotificationHtml({ audit, appBaseUrl = '' }
                 </tr>
                 <tr>
                   <td style="padding: 8px 12px; color: #64748B; font-weight: 600; vertical-align: top;">Item (ข้อตรวจ):</td>
-                  <td style="padding: 8px 12px; color: #0284C7; vertical-align: top;">${audit.item || '-'}</td>
+                  <td style="padding: 8px 12px; color: #0284C7; vertical-align: top; white-space: pre-line;">${audit.item || '-'}</td>
                 </tr>
                 <tr>
                   <td style="padding: 8px 12px; color: #64748B; font-weight: 600; vertical-align: top;">Clauses (ข้อกำหนด):</td>
