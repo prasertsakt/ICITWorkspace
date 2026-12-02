@@ -200,8 +200,46 @@ export default function CarIncidentHubPage() {
 
         return Boolean(isUserAuditor);
       })
-      .map((audit) => {
-        // Check for duplicate: has a CAR already been created for this NC?
+      .flatMap((audit) => {
+        const auditYr = String(audit.auditYear || audit.fiscalYear || audit.year || '2568');
+
+        // Expand multi-item audit reports into individual NC item entries when per-item results exist
+        if (Array.isArray(audit.auditItems) && audit.auditItems.length > 0) {
+          const hasAnyItemResult = audit.auditItems.some((it) => !!it.result);
+          const ncItems = hasAnyItemResult
+            ? audit.auditItems
+                .map((it, idx) => ({ ...it, _itemIdx: idx + 1 }))
+                .filter((it) => String(it.result || '').toUpperCase().trim() === 'NC')
+            : [];
+
+          if (ncItems.length > 0) {
+            return ncItems.map((it) => {
+              const itemId = it.id || `item-${it._itemIdx}`;
+              const existingCar = (carIncidents || []).find((c) => {
+                if (c.sourceAuditId !== audit.id) return false;
+                if (c.sourceAuditItemId) return c.sourceAuditItemId === itemId;
+                return ncItems.length === 1 || (it.clauses && c.clauses === it.clauses);
+              });
+
+              return {
+                ...audit,
+                auditYear: auditYr,
+                sourceAuditId: audit.id,
+                sourceAuditItemId: itemId,
+                itemIndex: it._itemIdx,
+                totalAuditItems: audit.auditItems.length,
+                item: it.item || audit.item || '',
+                clauses: it.clauses || audit.clauses || '',
+                expectedEvidence: it.expectedEvidence || audit.expectedEvidence || '',
+                isAlreadyImported: Boolean(existingCar),
+                existingCarDocNumber: existingCar?.docNumber || null,
+                existingCarId: existingCar?.id || null,
+              };
+            });
+          }
+        }
+
+        // Legacy single-item audit report
         const existingCar = (carIncidents || []).find(
           (c) =>
             c.sourceAuditId === audit.id ||
@@ -211,13 +249,17 @@ export default function CarIncidentHubPage() {
                 c.sourceAuditCode === audit.id))
         );
 
-        return {
-          ...audit,
-          auditYear: String(audit.auditYear || audit.fiscalYear || audit.year || '2568'),
-          isAlreadyImported: Boolean(existingCar),
-          existingCarDocNumber: existingCar?.docNumber || null,
-          existingCarId: existingCar?.id || null,
-        };
+        return [
+          {
+            ...audit,
+            auditYear: auditYr,
+            sourceAuditId: audit.id,
+            sourceAuditItemId: null,
+            isAlreadyImported: Boolean(existingCar),
+            existingCarDocNumber: existingCar?.docNumber || null,
+            existingCarId: existingCar?.id || null,
+          },
+        ];
       });
   }, [iaAudits, currentUser, currentPersonnel, isAdmin, isDCC, yearlyConfig, carIncidents]);
 

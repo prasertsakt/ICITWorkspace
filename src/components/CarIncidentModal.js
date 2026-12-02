@@ -216,6 +216,7 @@ export default function CarIncidentModal({
 
   // Source IA link
   const [sourceAuditId, setSourceAuditId] = useState(record?.sourceAuditId || null);
+  const [sourceAuditItemId, setSourceAuditItemId] = useState(record?.sourceAuditItemId || null);
   const [sourceAuditCode, setSourceAuditCode] = useState(record?.sourceAuditCode || null);
 
   // Sub-Modals & Workflow States
@@ -424,6 +425,7 @@ export default function CarIncidentModal({
       setFollowUpHistory(record.followUpHistory || []);
       setNotes(record.notes || []);
       setSourceAuditId(record.sourceAuditId || null);
+      setSourceAuditItemId(record.sourceAuditItemId || null);
       setSourceAuditCode(record.sourceAuditCode || null);
     } else {
       // Default for new
@@ -519,8 +521,11 @@ export default function CarIncidentModal({
     );
     setStandard(audit.isoStandard || audit.standard || IMS_STANDARDS[1] || 'ISO 9001:2015');
     setClauses(audit.clauses || audit.clause || '');
-    setDescription(audit.findings || audit.description || '');
-    setSourceAuditId(audit.id);
+    const baseFindings = audit.findings || audit.description || '';
+    const itemPrefix = audit.sourceAuditItemId && audit.item ? `[รายการที่ ${audit.itemIndex || ''}: ${audit.item}]\n` : '';
+    setDescription(itemPrefix && !baseFindings.includes(audit.item) ? `${itemPrefix}${baseFindings}`.trim() : baseFindings);
+    setSourceAuditId(audit.sourceAuditId || audit.id);
+    setSourceAuditItemId(audit.sourceAuditItemId || null);
     setSourceAuditCode(audit.auditCode || audit.docNumber || audit.id);
 
     // Populate Requesters from Auditors
@@ -825,6 +830,7 @@ export default function CarIncidentModal({
         topics: cleanTopics,
         clauses,
         sourceAuditId,
+        sourceAuditItemId,
         sourceAuditCode,
 
         // Part 1
@@ -3298,20 +3304,23 @@ export default function CarIncidentModal({
                   const q = ncSearchQuery.toLowerCase();
                   const matchDoc = (audit.docNumber || audit.auditCode || audit.id || '').toLowerCase().includes(q);
                   const matchTopic = (audit.topic || '').toLowerCase().includes(q);
+                  const matchItem = (audit.item || '').toLowerCase().includes(q);
                   const matchFindings = (audit.findings || audit.description || '').toLowerCase().includes(q);
                   const matchClauses = (audit.clauses || audit.clause || '').toLowerCase().includes(q);
                   const matchAuditor =
                     (Array.isArray(audit.auditors) && audit.auditors.some((a) => (a.name || '').toLowerCase().includes(q))) ||
                     (audit.auditor1Name || '').toLowerCase().includes(q) ||
                     (audit.auditor2Name || '').toLowerCase().includes(q);
-                  return matchDoc || matchTopic || matchFindings || matchClauses || matchAuditor;
+                  return matchDoc || matchTopic || matchItem || matchFindings || matchClauses || matchAuditor;
                 });
 
                 if (filtered.length > 0) {
                   return (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
                       {filtered.map((audit) => {
-                        const isDuplicate = audit.isAlreadyImported && audit.id !== sourceAuditId;
+                        const auditBaseId = audit.sourceAuditId || audit.id;
+                        const isSameSource = auditBaseId === sourceAuditId && (audit.sourceAuditItemId || null) === (sourceAuditItemId || null);
+                        const isDuplicate = audit.isAlreadyImported && !isSameSource;
                         const isMyAudit = checkIsMyAudit(audit);
                         const auditorNames = Array.isArray(audit.auditors) && audit.auditors.length > 0
                           ? audit.auditors.map((a) => a.name).filter(Boolean).join(', ')
@@ -3319,7 +3328,7 @@ export default function CarIncidentModal({
 
                         return (
                           <div
-                            key={audit.id}
+                            key={`${auditBaseId}-${audit.sourceAuditItemId || 'all'}`}
                             onClick={() => {
                               if (isDuplicate) {
                                 showAlert({
@@ -3439,6 +3448,27 @@ export default function CarIncidentModal({
                             <div style={{ fontSize: '0.85rem', fontWeight: 700, color: '#1E293B', marginBottom: '4px' }}>
                               {audit.topic}
                             </div>
+                            {audit.item && (
+                              <div style={{ fontSize: '0.8rem', color: '#0369A1', fontWeight: 600, marginBottom: '4px', lineHeight: 1.4 }}>
+                                {audit.itemIndex ? (
+                                  <span
+                                    style={{
+                                      display: 'inline-block',
+                                      background: '#E0F2FE',
+                                      color: '#0284C7',
+                                      padding: '1px 6px',
+                                      borderRadius: '4px',
+                                      fontSize: '0.72rem',
+                                      fontWeight: 800,
+                                      marginRight: '6px',
+                                    }}
+                                  >
+                                    รายการที่ {audit.itemIndex}{audit.totalAuditItems > 1 ? `/${audit.totalAuditItems}` : ''}
+                                  </span>
+                                ) : null}
+                                {audit.item}
+                              </div>
+                            )}
                             {audit.clauses && (
                               <div style={{ fontSize: '0.775rem', color: '#0284C7', marginBottom: '4px' }}>
                                 ข้อกำหนด: <strong>{audit.clauses}</strong>
