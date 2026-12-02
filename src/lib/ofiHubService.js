@@ -442,14 +442,9 @@ export async function deleteOfiItem(id) {
 }
 
 /**
- * Check if the user can edit an OFI item:
- * - Admin: full access
- * - DCC: full access (assign departments, assignees, all fields)
- * - MR: can edit implement, status, remark, details
- * - Assigned ผู้รับผิดชอบ: can only edit details (via detail modal)
- * - Others: view-only
+ * Base edit permission check (ignoring yearly edit lock)
  */
-export function getOfiEditPermission(user, personnel, yearConfig, ofiItem, isAdmin) {
+export function getBaseOfiEditPermission(user, personnel, yearConfig, ofiItem, isAdmin) {
   if (isAdmin) return 'FULL';
 
   const userEmail = (user?.email || personnel?.email || '').toLowerCase().trim();
@@ -459,7 +454,10 @@ export function getOfiEditPermission(user, personnel, yearConfig, ofiItem, isAdm
   if (yearConfig?.dccEmail && yearConfig.dccEmail.toLowerCase().trim() === userEmail) return 'FULL';
   if (yearConfig?.dccId && personId && yearConfig.dccId === personId) return 'FULL';
 
-  // Check MR
+  // Check MR (supports mrList array and legacy mrEmail/mrId)
+  if (Array.isArray(yearConfig?.mrList) && yearConfig.mrList.some(
+    (m) => (m.id && personId && m.id === personId) || (m.email && userEmail && m.email.toLowerCase().trim() === userEmail)
+  )) return 'MR';
   if (yearConfig?.mrEmail && yearConfig.mrEmail.toLowerCase().trim() === userEmail) return 'MR';
   if (yearConfig?.mrId && personId && yearConfig.mrId === personId) return 'MR';
 
@@ -474,4 +472,153 @@ export function getOfiEditPermission(user, personnel, yearConfig, ofiItem, isAdm
   }
 
   return 'VIEW';
+}
+
+/**
+ * Check if the user can edit an OFI item (respects yearly ofiEditingDisabled lock):
+ * - Admin & DCC: always FULL access
+ * - MR & Assignee: locked to 'VIEW' when yearConfig.ofiEditingDisabled is true UNLESS ofiItem.editUnlocked is true
+ * - Others: view-only
+ */
+export function getOfiEditPermission(user, personnel, yearConfig, ofiItem, isAdmin) {
+  const basePerm = getBaseOfiEditPermission(user, personnel, yearConfig, ofiItem, isAdmin);
+  if (basePerm === 'FULL') return 'FULL'; // Admin or DCC
+  if (yearConfig?.ofiEditingDisabled && !ofiItem?.editUnlocked) {
+    return 'VIEW';
+  }
+  return basePerm;
+}
+
+/**
+ * Request permission to unlock & edit a specific OFI item when yearly editing is disabled
+ */
+export async function requestOfiEditUnlock(ofiId, reason, actor) {
+  const trimmedReason = (reason || '').trim();
+  if (!trimmedReason) {
+    throw new Error('กรุณาระบุเหตุผลในการขอเปิดการแก้ไข');
+  }
+
+  const now = new Date().toISOString();
+  const unlockReq = {
+    status: 'PENDING',
+    reason: trimmedReason,
+    requestedBy: {
+      id: actor?.id || '',
+      name: actor?.name || actor?.displayName || actor?.email || 'ผู้ใช้งาน',
+      email: actor?.email || '',
+    },
+    requestedAt: now,
+  };
+
+  const target = (cachedOfiItems || []).find((i) => i.id === ofiId);
+  if (cachedOfiItems) {
+    const nextList = cachedOfiItems.map((i) =>
+      i.id === ofiId ? { ...i, editUnlockRequest: unlockReq, updatedAt: now } : i
+    );
+    cachedOfiItems = nextList;
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(LOCAL_KEY_OFI_ITEMS, JSON.stringify(nextList));
+    }
+    notifyOfiSubscribers(nextList);
+  }
+
+  if (isFirebaseConfigured && db) {
+    await setDoc(doc(db, 'ims_ofi_hub', ofiId), cleanForFirestore({ editUnlockRequest: unlockReq, updatedAt: now }), { merge: true });
+  }
+
+  try {
+    logActivity({
+      category: 'IMS_OFI',
+      action: 'REQUEST_OFI_EDIT_UNLOCK',
+      details: `${unlockReq.requestedBy.name} ขอเปิดการแก้ไข OFI "${target?.sourceAuditTopic || ofiId}" เหตุผล: ${trimmedReason}`,
+      actorEmail: actor?.email,
+      actorName: unlockReq.requestedBy.name,
+      metadata: { ofiId, reason: trimmedReason },
+    });
+  } catch (e) {}
+
+  return unlockReq;
+}
+
+/**
+ * Approve or Reject an edit unlock request on an OFI item (Admin or DCC only)
+ */
+export async function reviewOfiEditUnlock(ofiId, approved, actor, isAdmin = false, isDcc = false, reviewNote = '') {
+  if (!isAdmin && !isDcc) {
+    throw new Error('เฉพาะ Admin หรือ DCC เท่านั้นที่สามารถอนุมัติคำขอเปิดการแก้ไขได้');
+  }
+
+  const now = new Date().toISOString();
+  const target = (cachedOfiItems || []).find((i) => i.id === ofiId);
+  const existingReq = target?.editUnlockRequest || {};
+  const reviewerName = actor?.name || actor?.displayName || actor?.email || 'Admin/DCC';
+
+  const updatedReq = {
+    ...existingReq,
+    status: approved ? 'APPROVED' : 'REJECTED',
+    reviewNote: (reviewNote || '').trim(),
+    reviewedBy: {
+      id: actor?.id || '',
+      name: reviewerName,
+      email: actor?.email || '',
+    },
+    reviewedAt: now,
+  };
+
+  const patch = {
+    editUnlocked: Boolean(approved),
+    editUnlockRequest: updatedReq,
+    updatedAt: now,
+  };
+
+  if (cachedOfiItems) {
+    const nextList = cachedOfiItems.map((i) => (i.id === ofiId ? { ...i, ...patch } : i));
+    cachedOfiItems = nextList;
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(LOCAL_KEY_OFI_ITEMS, JSON.stringify(nextList));
+    }
+    notifyOfiSubscribers(nextList);
+  }
+
+  if (isFirebaseConfigured && db) {
+    await setDoc(doc(db, 'ims_ofi_hub', ofiId), cleanForFirestore(patch), { merge: true });
+  }
+
+  try {
+    logActivity({
+      category: 'IMS_OFI',
+      action: approved ? 'APPROVE_OFI_EDIT_UNLOCK' : 'REJECT_OFI_EDIT_UNLOCK',
+      details: `${reviewerName} ${approved ? 'อนุมัติเปิดการแก้ไข' : 'ปฏิเสธคำขอเปิดการแก้ไข'} OFI "${target?.sourceAuditTopic || ofiId}"`,
+      actorEmail: actor?.email,
+      actorName: reviewerName,
+      metadata: { ofiId, approved, reviewNote },
+    });
+  } catch (e) {}
+
+  return patch;
+}
+
+/**
+ * Re-lock an unlocked OFI item (Admin or DCC only)
+ */
+export async function relockOfiEdit(ofiId, actor, isAdmin = false, isDcc = false) {
+  if (!isAdmin && !isDcc) {
+    throw new Error('เฉพาะ Admin หรือ DCC เท่านั้น');
+  }
+  const now = new Date().toISOString();
+  const patch = { editUnlocked: false, editUnlockRequest: null, updatedAt: now };
+
+  if (cachedOfiItems) {
+    const nextList = cachedOfiItems.map((i) => (i.id === ofiId ? { ...i, ...patch } : i));
+    cachedOfiItems = nextList;
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(LOCAL_KEY_OFI_ITEMS, JSON.stringify(nextList));
+    }
+    notifyOfiSubscribers(nextList);
+  }
+
+  if (isFirebaseConfigured && db) {
+    await setDoc(doc(db, 'ims_ofi_hub', ofiId), cleanForFirestore(patch), { merge: true });
+  }
+  return patch;
 }

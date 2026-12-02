@@ -18,6 +18,11 @@ import {
   isDccUser,
   canUserEditAudit,
   canUserDeleteAudit,
+  hasBaseAuditEditRight,
+  saveYearlyEditLock,
+  requestAuditEditUnlock,
+  reviewAuditEditUnlock,
+  relockAuditEdit,
   subscribeImsAuditTopics,
 } from '@/lib/imsService';
 import { subscribePersonnelList, subscribeExecutiveList } from '@/lib/storageService';
@@ -30,6 +35,7 @@ import ImsAuditModal from '@/components/ImsAuditModal';
 import ImsAuditDetailModal from '@/components/ImsAuditDetailModal';
 import ImsAuditorsConfigModal from '@/components/ImsAuditorsConfigModal';
 import ImsActivityLogModal from '@/components/ImsActivityLogModal';
+import EditUnlockModal from '@/components/EditUnlockModal';
 import { getCurrentThaiFiscalYear, getAvailableFiscalYears, formatDateDDMMYYYYBE } from '@/lib/dateUtils';
 import {
   ShieldCheck,
@@ -54,6 +60,8 @@ import {
   BarChart3,
   Award,
   Lock,
+  Unlock,
+  Bell,
   LogIn,
   History,
   ChevronDown,
@@ -97,6 +105,13 @@ export default function ImsAuditPage() {
 
   const [isConfigModalOpen, setIsConfigModalOpen] = useState(false);
   const [isActivityLogModalOpen, setIsActivityLogModalOpen] = useState(false);
+  const [onlyPendingUnlock, setOnlyPendingUnlock] = useState(false);
+  const [isTogglingLock, setIsTogglingLock] = useState(false);
+  const [unlockModalState, setUnlockModalState] = useState({
+    isOpen: false,
+    mode: 'request',
+    audit: null,
+  });
 
   // Toast / Status banner
   const [feedbackMessage, setFeedbackMessage] = useState(null);
@@ -198,6 +213,10 @@ export default function ImsAuditPage() {
       if (statusFilter !== 'ALL' && audit.status !== statusFilter) {
         return false;
       }
+      // Pending Unlock Requests Filter
+      if (onlyPendingUnlock && audit.editUnlockRequest?.status !== 'PENDING') {
+        return false;
+      }
       // Search query
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
@@ -238,7 +257,39 @@ export default function ImsAuditPage() {
       }
       return true;
     });
-  }, [audits, selectedYear, topicFilter, resultFilter, statusFilter, searchQuery]);
+  }, [audits, selectedYear, topicFilter, resultFilter, statusFilter, onlyPendingUnlock, searchQuery]);
+
+  const isAuditEditingLocked = selectedYear !== 'ALL' && Boolean(yearlyConfig?.auditEditingDisabled);
+
+  const pendingUnlockCount = useMemo(() => {
+    return audits.filter((a) => {
+      if (selectedYear !== 'ALL' && a.auditYear !== selectedYear) return false;
+      return a.editUnlockRequest?.status === 'PENDING';
+    }).length;
+  }, [audits, selectedYear]);
+
+  const handleToggleYearlyEditLock = async () => {
+    if (selectedYear === 'ALL') return;
+    const nextLocked = !yearlyConfig?.auditEditingDisabled;
+    setIsTogglingLock(true);
+    try {
+      const actor = {
+        name: currentPersonnel?.name || currentUser?.displayName || 'Admin/DCC',
+        email: currentUser?.email || currentPersonnel?.email || '',
+      };
+      await saveYearlyEditLock(selectedYear, 'auditEditingDisabled', nextLocked, actor, isAdmin, isDcc);
+      showFeedback(
+        nextLocked
+          ? `ปิดการแก้ไขรายงานการตรวจติดตาม ปี ${selectedYear} เรียบร้อยแล้ว`
+          : `เปิดให้แก้ไขรายงานการตรวจติดตาม ปี ${selectedYear} เรียบร้อยแล้ว`,
+        nextLocked ? 'info' : 'success'
+      );
+    } catch (err) {
+      showFeedback(err.message || 'ไม่สามารถเปลี่ยนสถานะการแก้ไขได้', 'error');
+    } finally {
+      setIsTogglingLock(false);
+    }
+  };
 
   // Minimal Dashboard Metrics (for selected year)
   const dashboardStats = useMemo(() => {
@@ -877,6 +928,101 @@ export default function ImsAuditPage() {
             )}
           </div>
         </div>
+
+        {/* Yearly Edit Lock & Unlock Requests Bar */}
+        {selectedYear !== 'ALL' && (isAuditEditingLocked || isAdmin || isDcc) && (
+          <div
+            style={{
+              background: isAuditEditingLocked ? '#FEF2F2' : '#F0FDF4',
+              border: `1px solid ${isAuditEditingLocked ? '#FECACA' : '#BBF7D0'}`,
+              borderRadius: '12px',
+              padding: '0.7rem 1.25rem',
+              marginBottom: '1.25rem',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '0.75rem',
+              fontSize: '0.85rem',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              {isAuditEditingLocked ? (
+                <>
+                  <Lock size={16} color="#DC2626" />
+                  <span style={{ fontWeight: 700, color: '#991B1B' }}>
+                    ปิดการแก้ไขรายงานประจำปีงบประมาณ {selectedYear}
+                  </span>
+                  <span style={{ color: '#B91C1C', fontSize: '0.8rem' }}>
+                    — ผู้ใช้งานทั่วไปไม่สามารถแก้ไขรายการได้ จนกว่าจะส่งคำขอเปิดการแก้ไขพร้อมระบุเหตุผล
+                  </span>
+                </>
+              ) : (
+                <>
+                  <Unlock size={16} color="#16A34A" />
+                  <span style={{ fontWeight: 700, color: '#166534' }}>
+                    สถานะการแก้ไขประจำปีงบประมาณ {selectedYear}: เปิดให้แก้ไขได้ปกติ
+                  </span>
+                </>
+              )}
+            </div>
+
+            {(isAdmin || isDcc) && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                {pendingUnlockCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setOnlyPendingUnlock((prev) => !prev)}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '5px',
+                      padding: '5px 12px',
+                      borderRadius: '8px',
+                      border: `1px solid ${onlyPendingUnlock ? '#1D4ED8' : '#93C5FD'}`,
+                      background: onlyPendingUnlock ? '#2563EB' : '#EFF6FF',
+                      color: onlyPendingUnlock ? '#FFFFFF' : '#1E40AF',
+                      fontSize: '0.8rem',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <Bell size={14} />
+                    <span>{onlyPendingUnlock ? 'แสดงทั้งหมด' : `รออนุมัติเปิดแก้ไข (${pendingUnlockCount})`}</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={handleToggleYearlyEditLock}
+                  disabled={isTogglingLock}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    padding: '5px 12px',
+                    borderRadius: '8px',
+                    border: `1px solid ${isAuditEditingLocked ? '#16A34A' : '#DC2626'}`,
+                    background: isAuditEditingLocked ? '#16A34A' : '#FFFFFF',
+                    color: isAuditEditingLocked ? '#FFFFFF' : '#DC2626',
+                    fontSize: '0.8rem',
+                    fontWeight: 700,
+                    cursor: isTogglingLock ? 'not-allowed' : 'pointer',
+                  }}
+                >
+                  {isAuditEditingLocked ? <Unlock size={14} /> : <Lock size={14} />}
+                  <span>
+                    {isTogglingLock
+                      ? 'กำลังบันทึก...'
+                      : isAuditEditingLocked
+                      ? `เปิดให้แก้ไขปี ${selectedYear}`
+                      : `ปิดล็อกการแก้ไขปี ${selectedYear}`}
+                  </span>
+                </button>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Minimal Dashboard Overview Cards */}
         <div
@@ -1545,6 +1691,9 @@ export default function ImsAuditPage() {
                           {(() => {
                             const canEdit = canUserEditAudit(audit, currentUser, currentPersonnel, yearlyConfig, isAdmin);
                             const canDelete = canUserDeleteAudit(audit, currentUser, currentPersonnel, yearlyConfig, isAdmin);
+                            const hasBaseEdit = hasBaseAuditEditRight(audit, currentUser, currentPersonnel, yearlyConfig, isAdmin);
+                            const unlockReq = audit.editUnlockRequest;
+                            const isPendingUnlock = unlockReq?.status === 'PENDING';
 
                             return (
                               <div
@@ -1553,8 +1702,108 @@ export default function ImsAuditPage() {
                                   alignItems: 'center',
                                   gap: '6px',
                                   justifyContent: 'flex-end',
+                                  flexWrap: 'wrap',
                                 }}
                               >
+                                {/* Admin / DCC: Review Pending Unlock Request */}
+                                {(isAdmin || isDcc) && isPendingUnlock && (
+                                  <button
+                                    type="button"
+                                    title={`พิจารณาคำขอเปิดการแก้ไข (${unlockReq.requestedBy?.name || '-'})`}
+                                    onClick={() => setUnlockModalState({ isOpen: true, mode: 'review', audit })}
+                                    style={{
+                                      padding: '4px 9px',
+                                      borderRadius: '6px',
+                                      border: '1px solid #93C5FD',
+                                      background: '#EFF6FF',
+                                      color: '#1D4ED8',
+                                      fontSize: '0.73rem',
+                                      fontWeight: 700,
+                                      cursor: 'pointer',
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: '4px',
+                                    }}
+                                  >
+                                    <Bell size={12} />
+                                    <span>คำขอเปิดแก้ไข</span>
+                                  </button>
+                                )}
+
+                                {/* Admin / DCC: Re-lock if item was unlocked */}
+                                {(isAdmin || isDcc) && isAuditEditingLocked && audit.editUnlocked && (
+                                  <button
+                                    type="button"
+                                    title="ปิดล็อกการแก้ไขรายการนี้อีกครั้ง"
+                                    onClick={async () => {
+                                      const actor = { name: currentPersonnel?.name || currentUser?.displayName || 'Admin/DCC', email: currentUser?.email || '' };
+                                      await relockAuditEdit(audit.id, actor, isAdmin, isDcc);
+                                      showFeedback('ปิดล็อกการแก้ไขรายการนี้เรียบร้อยแล้ว', 'info');
+                                    }}
+                                    style={{
+                                      padding: '4px 8px',
+                                      borderRadius: '6px',
+                                      border: '1px solid #CBD5E1',
+                                      background: '#F8FAFC',
+                                      color: '#475569',
+                                      fontSize: '0.72rem',
+                                      fontWeight: 600,
+                                      cursor: 'pointer',
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: '3px',
+                                    }}
+                                  >
+                                    <Lock size={11} />
+                                    <span>ล็อกกลับ</span>
+                                  </button>
+                                )}
+
+                                {/* User locked state: show Request Unlock or Pending badge */}
+                                {!canEdit && hasBaseEdit && isAuditEditingLocked && (
+                                  isPendingUnlock ? (
+                                    <span
+                                      title={`เหตุผล: ${unlockReq.reason || '-'}`}
+                                      style={{
+                                        padding: '4px 8px',
+                                        borderRadius: '6px',
+                                        background: '#FEF3C7',
+                                        color: '#92400E',
+                                        border: '1px solid #FDE68A',
+                                        fontSize: '0.72rem',
+                                        fontWeight: 700,
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: '4px',
+                                      }}
+                                    >
+                                      <Clock size={12} />
+                                      <span>รออนุมัติเปิดแก้ไข</span>
+                                    </span>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      title="ระบบปิดการแก้ไขประจำปี คลิกเพื่อขอเปิดการแก้ไขรายการนี้พร้อมระบุเหตุผล"
+                                      onClick={() => setUnlockModalState({ isOpen: true, mode: 'request', audit })}
+                                      style={{
+                                        padding: '4px 9px',
+                                        borderRadius: '6px',
+                                        border: '1px solid #F59E0B',
+                                        background: '#FFFBEB',
+                                        color: '#B45309',
+                                        fontSize: '0.73rem',
+                                        fontWeight: 700,
+                                        cursor: 'pointer',
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: '4px',
+                                      }}
+                                    >
+                                      <Unlock size={12} />
+                                      <span>ขอเปิดแก้ไข</span>
+                                    </button>
+                                  )
+                                )}
                                 {/* Lead IA Quick Approve */}
                                 {!audit.approvedByLeadIA && (isLeadAuditor || isAdmin) && (
                                   <button
@@ -1701,6 +1950,43 @@ export default function ImsAuditPage() {
         isOpen={isActivityLogModalOpen}
         onClose={() => setIsActivityLogModalOpen(false)}
         currentYear={selectedYear === 'ALL' ? '2569' : selectedYear}
+      />
+
+      {/* Edit Unlock Request / Review Modal */}
+      <EditUnlockModal
+        isOpen={unlockModalState.isOpen}
+        onClose={() => setUnlockModalState({ isOpen: false, mode: 'request', audit: null })}
+        mode={unlockModalState.mode}
+        itemTitle={unlockModalState.audit?.topic || ''}
+        itemSubtitle={unlockModalState.audit?.item || ''}
+        existingRequest={unlockModalState.audit?.editUnlockRequest || null}
+        onSubmitRequest={async (reason) => {
+          const actor = {
+            id: currentPersonnel?.id || '',
+            name: currentPersonnel?.name || currentUser?.displayName || currentUser?.email || 'ผู้ใช้งาน',
+            email: currentUser?.email || currentPersonnel?.email || '',
+          };
+          await requestAuditEditUnlock(unlockModalState.audit.id, reason, actor);
+          showFeedback('ส่งคำขอเปิดการแก้ไขเรียบร้อยแล้ว (รอ Admin หรือ DCC พิจารณา)', 'success');
+        }}
+        onApprove={async (reviewNote) => {
+          const actor = {
+            id: currentPersonnel?.id || '',
+            name: currentPersonnel?.name || currentUser?.displayName || 'Admin/DCC',
+            email: currentUser?.email || currentPersonnel?.email || '',
+          };
+          await reviewAuditEditUnlock(unlockModalState.audit.id, true, actor, isAdmin, isDcc, reviewNote);
+          showFeedback('อนุมัติเปิดการแก้ไขรายการเรียบร้อยแล้ว', 'success');
+        }}
+        onReject={async (reviewNote) => {
+          const actor = {
+            id: currentPersonnel?.id || '',
+            name: currentPersonnel?.name || currentUser?.displayName || 'Admin/DCC',
+            email: currentUser?.email || currentPersonnel?.email || '',
+          };
+          await reviewAuditEditUnlock(unlockModalState.audit.id, false, actor, isAdmin, isDcc, reviewNote);
+          showFeedback('ปฏิเสธคำขอเปิดการแก้ไขแล้ว', 'info');
+        }}
       />
     </div>
   );

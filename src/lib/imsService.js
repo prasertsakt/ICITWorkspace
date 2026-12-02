@@ -1787,12 +1787,64 @@ export function isAssignedAuditorOnAudit(audit, user, personnel) {
 }
 
 /**
- * Check if the user can edit a report:
- * - Admin or Lead Auditor: can edit all reports
- * - DCC (ผู้ควบคุมเอกสาร): can edit all reports
- * - Internal Auditor: can only edit reports where they are an assigned auditor
+ * Save Yearly Edit Lock setting (Admin or DCC only)
+ * lockKey: 'auditEditingDisabled' | 'ofiEditingDisabled'
  */
-export function canUserEditAudit(audit, user, personnel, yearConfig, isAdmin) {
+export async function saveYearlyEditLock(year, lockKey, isLocked, actor, isAdmin = false, isDcc = false) {
+  if (!isAdmin && !isDcc) {
+    throw new Error('เฉพาะ Admin หรือ DCC เท่านั้นที่สามารถเปิด/ปิดการแก้ไขประจำปีงบประมาณได้');
+  }
+  if (!['auditEditingDisabled', 'ofiEditingDisabled'].includes(lockKey)) {
+    throw new Error('Invalid lockKey');
+  }
+
+  const currentYear = String(year || '2569');
+  const localKey = `${LOCAL_KEY_IMS_CONFIG_PREFIX}${currentYear}`;
+  const now = new Date().toISOString();
+
+  const existing = cachedConfigMap[currentYear] || { ...DEFAULT_YEARLY_CONFIG, year: currentYear };
+  const payload = {
+    ...existing,
+    year: currentYear,
+    [lockKey]: Boolean(isLocked),
+    updatedAt: now,
+    updatedBy: actor?.name || actor?.displayName || actor?.email || 'Admin/DCC',
+  };
+
+  cachedConfigMap[currentYear] = payload;
+  if (typeof window !== 'undefined') {
+    localStorage.setItem(localKey, JSON.stringify(payload));
+    notifyConfigSubscribers(currentYear, payload);
+  }
+
+  if (isFirebaseConfigured && db) {
+    try {
+      await setDoc(doc(db, 'ims_config', `year_${currentYear}`), cleanForFirestore(payload), { merge: true });
+    } catch (err) {
+      console.warn('Failed to save edit lock config to Firestore:', err);
+      throw err;
+    }
+  }
+
+  try {
+    const moduleLabel = lockKey === 'auditEditingDisabled' ? 'รายงานการตรวจติดตาม (IMS Audit)' : 'ข้อเสนอแนะเพื่อการปรับปรุง (OFI Hub)';
+    logActivity({
+      category: lockKey === 'auditEditingDisabled' ? 'IMS_AUDIT' : 'IMS_OFI',
+      action: isLocked ? 'LOCK_YEARLY_EDITING' : 'UNLOCK_YEARLY_EDITING',
+      details: `${isLocked ? 'ปิดล็อกการแก้ไข' : 'เปิดให้แก้ไข'} ${moduleLabel} ประจำปีงบประมาณ ${currentYear} โดย ${payload.updatedBy}`,
+      actorEmail: actor?.email,
+      actorName: payload.updatedBy,
+      metadata: { year: currentYear, lockKey, isLocked: Boolean(isLocked) },
+    });
+  } catch (e) {}
+
+  return payload;
+}
+
+/**
+ * Base check: does the user normally have edit rights on this audit (ignoring yearly lock)?
+ */
+export function hasBaseAuditEditRight(audit, user, personnel, yearConfig, isAdmin) {
   if (isAdmin) return true;
   if (isLeadAuditorUser(user, personnel, yearConfig, isAdmin)) return true;
   if (isDccUser(user, personnel, yearConfig, isAdmin)) return true;
@@ -1802,16 +1854,172 @@ export function canUserEditAudit(audit, user, personnel, yearConfig, isAdmin) {
 }
 
 /**
+ * Check if the user can edit a report:
+ * - Admin or DCC (ผู้ควบคุมเอกสาร): can always edit all reports
+ * - Others (Lead Auditor, MR, Assigned Auditor): locked if yearConfig.auditEditingDisabled is true UNLESS audit.editUnlocked is true
+ */
+export function canUserEditAudit(audit, user, personnel, yearConfig, isAdmin) {
+  if (isAdmin) return true;
+  if (isDccUser(user, personnel, yearConfig, isAdmin)) return true;
+
+  if (yearConfig?.auditEditingDisabled && !audit?.editUnlocked) {
+    return false;
+  }
+
+  if (isLeadAuditorUser(user, personnel, yearConfig, isAdmin)) return true;
+  if (isMrUser(user, personnel, yearConfig)) return true;
+  if (isAssignedAuditorOnAudit(audit, user, personnel)) return true;
+  return false;
+}
+
+/**
+ * Request permission to unlock & edit a specific audit report when yearly editing is disabled
+ */
+export async function requestAuditEditUnlock(auditId, reason, actor) {
+  const trimmedReason = (reason || '').trim();
+  if (!trimmedReason) {
+    throw new Error('กรุณาระบุเหตุผลในการขอเปิดการแก้ไข');
+  }
+
+  const now = new Date().toISOString();
+  const unlockReq = {
+    status: 'PENDING',
+    reason: trimmedReason,
+    requestedBy: {
+      id: actor?.id || '',
+      name: actor?.name || actor?.displayName || actor?.email || 'ผู้ใช้งาน',
+      email: actor?.email || '',
+    },
+    requestedAt: now,
+  };
+
+  const target = (cachedAudits || []).find((a) => a.id === auditId);
+  const updated = {
+    ...(target || { id: auditId }),
+    editUnlockRequest: unlockReq,
+    updatedAt: now,
+  };
+
+  if (cachedAudits) {
+    const nextList = cachedAudits.map((a) => (a.id === auditId ? updated : a));
+    cachedAudits = nextList;
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(LOCAL_KEY_IMS_AUDITS, JSON.stringify(nextList));
+    }
+    notifyAuditsSubscribers(nextList);
+  }
+
+  if (isFirebaseConfigured && db) {
+    await setDoc(doc(db, 'ims_audits', auditId), cleanForFirestore({ editUnlockRequest: unlockReq, updatedAt: now }), { merge: true });
+  }
+
+  try {
+    logActivity({
+      category: 'IMS_AUDIT',
+      action: 'REQUEST_AUDIT_EDIT_UNLOCK',
+      details: `${unlockReq.requestedBy.name} ขอเปิดการแก้ไขรายงาน "${target?.topic || auditId}" เหตุผล: ${trimmedReason}`,
+      actorEmail: actor?.email,
+      actorName: unlockReq.requestedBy.name,
+      metadata: { auditId, reason: trimmedReason },
+    });
+  } catch (e) {}
+
+  return unlockReq;
+}
+
+/**
+ * Approve or Reject an edit unlock request on an audit report (Admin or DCC only)
+ */
+export async function reviewAuditEditUnlock(auditId, approved, actor, isAdmin = false, isDcc = false, reviewNote = '') {
+  if (!isAdmin && !isDcc) {
+    throw new Error('เฉพาะ Admin หรือ DCC เท่านั้นที่สามารถอนุมัติคำขอเปิดการแก้ไขได้');
+  }
+
+  const now = new Date().toISOString();
+  const target = (cachedAudits || []).find((a) => a.id === auditId);
+  const existingReq = target?.editUnlockRequest || {};
+  const reviewerName = actor?.name || actor?.displayName || actor?.email || 'Admin/DCC';
+
+  const updatedReq = {
+    ...existingReq,
+    status: approved ? 'APPROVED' : 'REJECTED',
+    reviewNote: (reviewNote || '').trim(),
+    reviewedBy: {
+      id: actor?.id || '',
+      name: reviewerName,
+      email: actor?.email || '',
+    },
+    reviewedAt: now,
+  };
+
+  const patch = {
+    editUnlocked: Boolean(approved),
+    editUnlockRequest: updatedReq,
+    updatedAt: now,
+  };
+
+  if (cachedAudits) {
+    const nextList = cachedAudits.map((a) => (a.id === auditId ? { ...a, ...patch } : a));
+    cachedAudits = nextList;
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(LOCAL_KEY_IMS_AUDITS, JSON.stringify(nextList));
+    }
+    notifyAuditsSubscribers(nextList);
+  }
+
+  if (isFirebaseConfigured && db) {
+    await setDoc(doc(db, 'ims_audits', auditId), cleanForFirestore(patch), { merge: true });
+  }
+
+  try {
+    logActivity({
+      category: 'IMS_AUDIT',
+      action: approved ? 'APPROVE_AUDIT_EDIT_UNLOCK' : 'REJECT_AUDIT_EDIT_UNLOCK',
+      details: `${reviewerName} ${approved ? 'อนุมัติเปิดการแก้ไข' : 'ปฏิเสธคำขอเปิดการแก้ไข'} รายงาน "${target?.topic || auditId}"`,
+      actorEmail: actor?.email,
+      actorName: reviewerName,
+      metadata: { auditId, approved, reviewNote },
+    });
+  } catch (e) {}
+
+  return patch;
+}
+
+/**
+ * Re-lock an unlocked audit report (Admin or DCC only)
+ */
+export async function relockAuditEdit(auditId, actor, isAdmin = false, isDcc = false) {
+  if (!isAdmin && !isDcc) {
+    throw new Error('เฉพาะ Admin หรือ DCC เท่านั้น');
+  }
+  const now = new Date().toISOString();
+  const patch = { editUnlocked: false, editUnlockRequest: null, updatedAt: now };
+
+  if (cachedAudits) {
+    const nextList = cachedAudits.map((a) => (a.id === auditId ? { ...a, ...patch } : a));
+    cachedAudits = nextList;
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(LOCAL_KEY_IMS_AUDITS, JSON.stringify(nextList));
+    }
+    notifyAuditsSubscribers(nextList);
+  }
+
+  if (isFirebaseConfigured && db) {
+    await setDoc(doc(db, 'ims_audits', auditId), cleanForFirestore(patch), { merge: true });
+  }
+  return patch;
+}
+
+/**
  * Check if the user can delete a report:
- * - Admin or Lead Auditor: can delete all reports
- * - DCC (ผู้ควบคุมเอกสาร): can delete all reports
- * - Internal Auditor: can delete only reports where they are an assigned auditor AND the report has NOT been approved yet
- *   (If approved by Lead IA, only Lead IA, DCC, or Admin can delete)
+ * - Admin or DCC (ผู้ควบคุมเอกสาร): can delete all reports
+ * - Lead Auditor / Assigned Auditor: locked when auditEditingDisabled && !editUnlocked
  */
 export function canUserDeleteAudit(audit, user, personnel, yearConfig, isAdmin) {
   if (isAdmin) return true;
-  if (isLeadAuditorUser(user, personnel, yearConfig, isAdmin)) return true;
   if (isDccUser(user, personnel, yearConfig, isAdmin)) return true;
+  if (yearConfig?.auditEditingDisabled && !audit?.editUnlocked) return false;
+  if (isLeadAuditorUser(user, personnel, yearConfig, isAdmin)) return true;
   if (isAssignedAuditorOnAudit(audit, user, personnel) && !audit.approvedByLeadIA) {
     return true;
   }

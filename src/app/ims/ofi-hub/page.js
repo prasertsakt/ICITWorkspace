@@ -10,6 +10,10 @@ import {
   saveOfiItem,
   deleteOfiItem,
   getOfiEditPermission,
+  getBaseOfiEditPermission,
+  requestOfiEditUnlock,
+  reviewOfiEditUnlock,
+  relockOfiEdit,
   OFI_IMPLEMENT_OPTIONS,
   OFI_STATUS_OPTIONS,
   OFI_STATUS_CONFIG,
@@ -17,6 +21,7 @@ import {
 import {
   subscribeImsAudits,
   subscribeYearlyAuditors,
+  saveYearlyEditLock,
   isDccUser,
   isMrUser,
 } from '@/lib/imsService';
@@ -25,6 +30,7 @@ import { PREDEFINED_DEPARTMENTS } from '@/lib/constants';
 import { getAvailableFiscalYears, formatDateDDMMYYYYBE } from '@/lib/dateUtils';
 import OfiDetailModal from '@/components/OfiDetailModal';
 import OfiFormModal from '@/components/OfiFormModal';
+import EditUnlockModal from '@/components/EditUnlockModal';
 
 import {
   Lightbulb,
@@ -49,6 +55,8 @@ import {
   Shield,
   ShieldCheck,
   Lock,
+  Unlock,
+  Bell,
   LogIn,
   Check,
   X,
@@ -71,6 +79,13 @@ export default function OfiHubPage() {
 
   // Year Selection
   const [selectedYear, setSelectedYear] = useState('2569');
+  const [onlyPendingUnlock, setOnlyPendingUnlock] = useState(false);
+  const [isTogglingLock, setIsTogglingLock] = useState(false);
+  const [unlockModalState, setUnlockModalState] = useState({
+    isOpen: false,
+    mode: 'request',
+    item: null,
+  });
 
   // Filters & Search
   const [searchQuery, setSearchQuery] = useState('');
@@ -254,9 +269,42 @@ export default function OfiHubPage() {
         if (!item.departments || !item.departments.includes(departmentFilter)) return false;
       }
 
+      // Pending Unlock filter
+      if (onlyPendingUnlock && item.editUnlockRequest?.status !== 'PENDING') {
+        return false;
+      }
+
       return true;
     });
-  }, [yearOfiItems, searchQuery, implementFilter, statusFilter, departmentFilter]);
+  }, [yearOfiItems, searchQuery, implementFilter, statusFilter, departmentFilter, onlyPendingUnlock]);
+
+  const isOfiEditingLocked = Boolean(yearlyConfig?.ofiEditingDisabled);
+
+  const pendingUnlockCount = useMemo(() => {
+    return yearOfiItems.filter((i) => i.editUnlockRequest?.status === 'PENDING').length;
+  }, [yearOfiItems]);
+
+  const handleToggleOfiEditLock = async () => {
+    const nextLocked = !yearlyConfig?.ofiEditingDisabled;
+    setIsTogglingLock(true);
+    try {
+      const actor = {
+        name: currentPersonnel?.name || currentUser?.displayName || 'Admin/DCC',
+        email: currentUser?.email || currentPersonnel?.email || '',
+      };
+      await saveYearlyEditLock(selectedYear, 'ofiEditingDisabled', nextLocked, actor, isAdmin, isDcc);
+      showFeedback(
+        nextLocked
+          ? `ปิดการแก้ไข OFI Hub ปี ${selectedYear} เรียบร้อยแล้ว`
+          : `เปิดให้แก้ไข OFI Hub ปี ${selectedYear} เรียบร้อยแล้ว`,
+        nextLocked ? 'info' : 'success'
+      );
+    } catch (err) {
+      showFeedback(err.message || 'ไม่สามารถเปลี่ยนสถานะการแก้ไขได้', 'error');
+    } finally {
+      setIsTogglingLock(false);
+    }
+  };
 
   // Handlers
   const handleImport = async () => {
@@ -991,6 +1039,101 @@ export default function OfiHubPage() {
             )}
           </div>
         </div>
+
+        {/* Yearly Edit Lock & Unlock Requests Bar */}
+        {(isOfiEditingLocked || isAdmin || isDcc) && (
+          <div
+            style={{
+              background: isOfiEditingLocked ? '#FEF2F2' : '#F0FDF4',
+              border: `1px solid ${isOfiEditingLocked ? '#FECACA' : '#BBF7D0'}`,
+              borderRadius: '12px',
+              padding: '0.7rem 1.25rem',
+              marginBottom: '1.25rem',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '0.75rem',
+              fontSize: '0.85rem',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              {isOfiEditingLocked ? (
+                <>
+                  <Lock size={16} color="#DC2626" />
+                  <span style={{ fontWeight: 700, color: '#991B1B' }}>
+                    ปิดการแก้ไข OFI Hub ประจำปีงบประมาณ {selectedYear}
+                  </span>
+                  <span style={{ color: '#B91C1C', fontSize: '0.8rem' }}>
+                    — ผู้รับผิดชอบ/ผู้เกี่ยวข้องไม่สามารถแก้ไขรายการได้ จนกว่าจะส่งคำขอเปิดการแก้ไขพร้อมระบุเหตุผล
+                  </span>
+                </>
+              ) : (
+                <>
+                  <Unlock size={16} color="#16A34A" />
+                  <span style={{ fontWeight: 700, color: '#166534' }}>
+                    สถานะการแก้ไข OFI Hub ประจำปีงบประมาณ {selectedYear}: เปิดให้แก้ไขได้ปกติ
+                  </span>
+                </>
+              )}
+            </div>
+
+            {(isAdmin || isDcc) && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                {pendingUnlockCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setOnlyPendingUnlock((prev) => !prev)}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '5px',
+                      padding: '5px 12px',
+                      borderRadius: '8px',
+                      border: `1px solid ${onlyPendingUnlock ? '#1D4ED8' : '#93C5FD'}`,
+                      background: onlyPendingUnlock ? '#2563EB' : '#EFF6FF',
+                      color: onlyPendingUnlock ? '#FFFFFF' : '#1E40AF',
+                      fontSize: '0.8rem',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <Bell size={14} />
+                    <span>{onlyPendingUnlock ? 'แสดงทั้งหมด' : `รออนุมัติเปิดแก้ไข (${pendingUnlockCount})`}</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={handleToggleOfiEditLock}
+                  disabled={isTogglingLock}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    padding: '5px 12px',
+                    borderRadius: '8px',
+                    border: `1px solid ${isOfiEditingLocked ? '#16A34A' : '#DC2626'}`,
+                    background: isOfiEditingLocked ? '#16A34A' : '#FFFFFF',
+                    color: isOfiEditingLocked ? '#FFFFFF' : '#DC2626',
+                    fontSize: '0.8rem',
+                    fontWeight: 700,
+                    cursor: isTogglingLock ? 'not-allowed' : 'pointer',
+                  }}
+                >
+                  {isOfiEditingLocked ? <Unlock size={14} /> : <Lock size={14} />}
+                  <span>
+                    {isTogglingLock
+                      ? 'กำลังบันทึก...'
+                      : isOfiEditingLocked
+                      ? `เปิดให้แก้ไขปี ${selectedYear}`
+                      : `ปิดล็อกการแก้ไขปี ${selectedYear}`}
+                  </span>
+                </button>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Minimal Dashboard Cards */}
         <div
@@ -2053,31 +2196,148 @@ export default function OfiHubPage() {
                           )}
                         </td>
 
-                        {/* 9. Details Button */}
+                        {/* 9. Details Button & Edit Unlock Actions */}
                         <td style={{ padding: '1rem', textAlign: 'center' }}>
-                          <button
-                            type="button"
-                            onClick={() => openDetailModal(item)}
-                            style={{
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '6px',
-                              padding: '6px 12px',
-                              borderRadius: '8px',
-                              background: hasDetails ? '#7C3AED' : '#F3E8FF',
-                              color: hasDetails ? '#FFFFFF' : '#6D28D9',
-                              border: 'none',
-                              fontSize: '0.8rem',
-                              fontWeight: 700,
-                              cursor: 'pointer',
-                              transition: 'all 0.15s',
-                              boxShadow: hasDetails ? '0 2px 4px rgba(124, 58, 237, 0.25)' : 'none',
-                            }}
-                            title={hasDetails ? 'มีข้อมูลรายละเอียด (คลิกเพื่อดู/แก้ไข)' : 'คลิกเพื่อดูหรือกรอกรายละเอียด'}
-                          >
-                            <FileText size={14} />
-                            <span>Details</span>
-                          </button>
+                          {(() => {
+                            const basePerm = getBaseOfiEditPermission(
+                              currentUser,
+                              currentPersonnel,
+                              yearlyConfig,
+                              item,
+                              isAdmin
+                            );
+                            const unlockReq = item.editUnlockRequest;
+                            const isPendingUnlock = unlockReq?.status === 'PENDING';
+
+                            return (
+                              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '5px' }}>
+                                <button
+                                  type="button"
+                                  onClick={() => openDetailModal(item)}
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '6px',
+                                    padding: '6px 12px',
+                                    borderRadius: '8px',
+                                    background: hasDetails ? '#7C3AED' : '#F3E8FF',
+                                    color: hasDetails ? '#FFFFFF' : '#6D28D9',
+                                    border: 'none',
+                                    fontSize: '0.8rem',
+                                    fontWeight: 700,
+                                    cursor: 'pointer',
+                                    transition: 'all 0.15s',
+                                    boxShadow: hasDetails ? '0 2px 4px rgba(124, 58, 237, 0.25)' : 'none',
+                                  }}
+                                  title={hasDetails ? 'มีข้อมูลรายละเอียด (คลิกเพื่อดู/แก้ไข)' : 'คลิกเพื่อดูหรือกรอกรายละเอียด'}
+                                >
+                                  <FileText size={14} />
+                                  <span>Details</span>
+                                </button>
+
+                                {/* Admin / DCC: Review Pending Unlock Request */}
+                                {(isAdmin || isDcc) && isPendingUnlock && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setUnlockModalState({ isOpen: true, mode: 'review', item })}
+                                    style={{
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: '4px',
+                                      padding: '3px 8px',
+                                      borderRadius: '6px',
+                                      border: '1px solid #93C5FD',
+                                      background: '#EFF6FF',
+                                      color: '#1D4ED8',
+                                      fontSize: '0.72rem',
+                                      fontWeight: 700,
+                                      cursor: 'pointer',
+                                      whiteSpace: 'nowrap',
+                                    }}
+                                  >
+                                    <Bell size={11} />
+                                    <span>คำขอเปิดแก้ไข</span>
+                                  </button>
+                                )}
+
+                                {/* Admin / DCC: Re-lock */}
+                                {(isAdmin || isDcc) && isOfiEditingLocked && item.editUnlocked && (
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      const actor = { name: currentPersonnel?.name || currentUser?.displayName || 'Admin/DCC', email: currentUser?.email || '' };
+                                      await relockOfiEdit(item.id, actor, isAdmin, isDcc);
+                                      showFeedback('ปิดล็อกการแก้ไขรายการนี้เรียบร้อยแล้ว', 'info');
+                                    }}
+                                    style={{
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: '3px',
+                                      padding: '2px 7px',
+                                      borderRadius: '6px',
+                                      border: '1px solid #CBD5E1',
+                                      background: '#F8FAFC',
+                                      color: '#475569',
+                                      fontSize: '0.7rem',
+                                      fontWeight: 600,
+                                      cursor: 'pointer',
+                                      whiteSpace: 'nowrap',
+                                    }}
+                                  >
+                                    <Lock size={10} />
+                                    <span>ล็อกกลับ</span>
+                                  </button>
+                                )}
+
+                                {/* Locked User: Request Unlock or Pending badge */}
+                                {itemPerm === 'VIEW' && basePerm !== 'VIEW' && isOfiEditingLocked && (
+                                  isPendingUnlock ? (
+                                    <span
+                                      title={`เหตุผล: ${unlockReq.reason || '-'}`}
+                                      style={{
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: '4px',
+                                        padding: '3px 8px',
+                                        borderRadius: '6px',
+                                        background: '#FEF3C7',
+                                        color: '#92400E',
+                                        border: '1px solid #FDE68A',
+                                        fontSize: '0.7rem',
+                                        fontWeight: 700,
+                                        whiteSpace: 'nowrap',
+                                      }}
+                                    >
+                                      <Clock size={11} />
+                                      <span>รออนุมัติเปิดแก้ไข</span>
+                                    </span>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => setUnlockModalState({ isOpen: true, mode: 'request', item })}
+                                      style={{
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: '4px',
+                                        padding: '3px 8px',
+                                        borderRadius: '6px',
+                                        border: '1px solid #F59E0B',
+                                        background: '#FFFBEB',
+                                        color: '#B45309',
+                                        fontSize: '0.72rem',
+                                        fontWeight: 700,
+                                        cursor: 'pointer',
+                                        whiteSpace: 'nowrap',
+                                      }}
+                                    >
+                                      <Unlock size={11} />
+                                      <span>ขอเปิดแก้ไข</span>
+                                    </button>
+                                  )
+                                )}
+                              </div>
+                            );
+                          })()}
                         </td>
 
                         {/* 10. Actions: Edit & Delete (DCC / Admin) */}
@@ -2426,6 +2686,43 @@ export default function OfiHubPage() {
         ofiItem={selectedOfiForDetail}
         onSave={handleSaveDetails}
         editPermission={currentOfiPermission}
+      />
+
+      {/* Edit Unlock Request / Review Modal */}
+      <EditUnlockModal
+        isOpen={unlockModalState.isOpen}
+        onClose={() => setUnlockModalState({ isOpen: false, mode: 'request', item: null })}
+        mode={unlockModalState.mode}
+        itemTitle={unlockModalState.item?.sourceAuditTopic || ''}
+        itemSubtitle={unlockModalState.item?.sourceItem || unlockModalState.item?.sourceClauses || ''}
+        existingRequest={unlockModalState.item?.editUnlockRequest || null}
+        onSubmitRequest={async (reason) => {
+          const actor = {
+            id: currentPersonnel?.id || '',
+            name: currentPersonnel?.name || currentUser?.displayName || currentUser?.email || 'ผู้ใช้งาน',
+            email: currentUser?.email || currentPersonnel?.email || '',
+          };
+          await requestOfiEditUnlock(unlockModalState.item.id, reason, actor);
+          showFeedback('ส่งคำขอเปิดการแก้ไขเรียบร้อยแล้ว (รอ Admin หรือ DCC พิจารณา)', 'success');
+        }}
+        onApprove={async (reviewNote) => {
+          const actor = {
+            id: currentPersonnel?.id || '',
+            name: currentPersonnel?.name || currentUser?.displayName || 'Admin/DCC',
+            email: currentUser?.email || currentPersonnel?.email || '',
+          };
+          await reviewOfiEditUnlock(unlockModalState.item.id, true, actor, isAdmin, isDcc, reviewNote);
+          showFeedback('อนุมัติเปิดการแก้ไขรายการเรียบร้อยแล้ว', 'success');
+        }}
+        onReject={async (reviewNote) => {
+          const actor = {
+            id: currentPersonnel?.id || '',
+            name: currentPersonnel?.name || currentUser?.displayName || 'Admin/DCC',
+            email: currentUser?.email || currentPersonnel?.email || '',
+          };
+          await reviewOfiEditUnlock(unlockModalState.item.id, false, actor, isAdmin, isDcc, reviewNote);
+          showFeedback('ปฏิเสธคำขอเปิดการแก้ไขแล้ว', 'info');
+        }}
       />
     </div>
   );
