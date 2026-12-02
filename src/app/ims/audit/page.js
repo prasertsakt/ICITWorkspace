@@ -213,7 +213,15 @@ export default function ImsAuditPage() {
         const matchAuditors = Array.isArray(audit.auditors) && audit.auditors.some((a) => a.name?.toLowerCase().includes(q));
         const matchAuditee = audit.auditee1Name?.toLowerCase().includes(q);
         const matchAuditees = Array.isArray(audit.auditees) && audit.auditees.some((a) => a.name?.toLowerCase().includes(q));
-        const matchFindings = audit.findings?.toLowerCase().includes(q);
+        const matchFindings =
+          audit.findings?.toLowerCase().includes(q) ||
+          audit.recommendation?.toLowerCase().includes(q) ||
+          (Array.isArray(audit.auditItems) &&
+            audit.auditItems.some(
+              (it) =>
+                it.findings?.toLowerCase().includes(q) ||
+                it.recommendation?.toLowerCase().includes(q)
+            ));
         if (
           !matchTopic &&
           !matchItem &&

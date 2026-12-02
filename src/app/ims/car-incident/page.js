@@ -208,8 +208,8 @@ export default function CarIncidentHubPage() {
           const hasAnyItemResult = audit.auditItems.some((it) => !!it.result);
           const ncItems = hasAnyItemResult
             ? audit.auditItems
-                .map((it, idx) => ({ ...it, _itemIdx: idx + 1 }))
-                .filter((it) => String(it.result || '').toUpperCase().trim() === 'NC')
+              .map((it, idx) => ({ ...it, _itemIdx: idx + 1 }))
+              .filter((it) => String(it.result || '').toUpperCase().trim() === 'NC')
             : [];
 
           if (ncItems.length > 0) {
@@ -231,6 +231,8 @@ export default function CarIncidentHubPage() {
                 item: it.item || audit.item || '',
                 clauses: it.clauses || audit.clauses || '',
                 expectedEvidence: it.expectedEvidence || audit.expectedEvidence || '',
+                findings: it.findings || audit.findings || '',
+                recommendation: it.recommendation || audit.recommendation || '',
                 isAlreadyImported: Boolean(existingCar),
                 existingCarDocNumber: existingCar?.docNumber || null,
                 existingCarId: existingCar?.id || null,

@@ -170,6 +170,8 @@ export async function importOfiFromAudits(fiscalYear, audits, actor) {
               sourceItem: it.item || '',
               sourceClauses: it.clauses || '',
               sourceExpectedEvidence: it.expectedEvidence || '',
+              sourceFindings: it.findings || audit.findings || '',
+              sourceRecommendation: it.recommendation || audit.recommendation || '',
             });
           }
         });
@@ -264,7 +266,15 @@ export async function importOfiFromAudits(fiscalYear, audits, actor) {
   const now = new Date().toISOString();
 
   for (const candidate of ofiCandidates) {
-    const { audit, sourceAuditItemId, sourceItem, sourceClauses, sourceExpectedEvidence } = candidate;
+    const {
+      audit,
+      sourceAuditItemId,
+      sourceItem,
+      sourceClauses,
+      sourceExpectedEvidence,
+      sourceFindings,
+      sourceRecommendation,
+    } = candidate;
     if (isDuplicate(candidate)) {
       skippedCount++;
       continue; // Skip duplicate
@@ -279,8 +289,8 @@ export async function importOfiFromAudits(fiscalYear, audits, actor) {
       sourceClauses: sourceClauses || '',
       sourceItem: sourceItem || '',
       sourceExpectedEvidence: sourceExpectedEvidence || '',
-      sourceFindings: audit.findings || '',
-      sourceRecommendation: audit.recommendation || '',
+      sourceFindings: sourceFindings !== undefined ? sourceFindings : (audit.findings || ''),
+      sourceRecommendation: sourceRecommendation !== undefined ? sourceRecommendation : (audit.recommendation || ''),
       sourceStandard: audit.isoStandard || audit.standard || 'IMS 9001/27001',
       sourceAuditDate: audit.auditDate || '',
       sourceAuditors: audit.auditors || [],

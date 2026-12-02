@@ -457,6 +457,38 @@ export default function ImsAuditDetailModal({
                             {it.expectedEvidence}
                           </div>
                         )}
+                        {it.findings && (
+                          <div
+                            style={{
+                              fontSize: '0.85rem',
+                              color: '#1E293B',
+                              lineHeight: 1.55,
+                              whiteSpace: 'pre-line',
+                              borderTop: '1px dashed #CBD5E1',
+                              paddingTop: '0.4rem',
+                              marginTop: '0.35rem',
+                            }}
+                          >
+                            <span style={{ fontWeight: 700, color: '#0F766E' }}>Findings: </span>
+                            {it.findings}
+                          </div>
+                        )}
+                        {it.recommendation && (
+                          <div
+                            style={{
+                              fontSize: '0.85rem',
+                              color: '#334155',
+                              lineHeight: 1.55,
+                              whiteSpace: 'pre-line',
+                              borderTop: '1px dashed #CBD5E1',
+                              paddingTop: '0.4rem',
+                              marginTop: '0.35rem',
+                            }}
+                          >
+                            <span style={{ fontWeight: 700, color: '#64748B' }}>Recommendation: </span>
+                            {it.recommendation}
+                          </div>
+                        )}
                       </div>
                       );
                     })}
