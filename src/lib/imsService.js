@@ -1906,7 +1906,7 @@ export async function requestAuditEditUnlock(auditId, reason, actor) {
     if (typeof window !== 'undefined') {
       localStorage.setItem(LOCAL_KEY_IMS_AUDITS, JSON.stringify(nextList));
     }
-    notifyAuditsSubscribers(nextList);
+    notifyAuditSubscribers(nextList);
   }
 
   if (isFirebaseConfigured && db) {
@@ -1964,7 +1964,7 @@ export async function reviewAuditEditUnlock(auditId, approved, actor, isAdmin = 
     if (typeof window !== 'undefined') {
       localStorage.setItem(LOCAL_KEY_IMS_AUDITS, JSON.stringify(nextList));
     }
-    notifyAuditsSubscribers(nextList);
+    notifyAuditSubscribers(nextList);
   }
 
   if (isFirebaseConfigured && db) {
@@ -2001,7 +2001,7 @@ export async function relockAuditEdit(auditId, actor, isAdmin = false, isDcc = f
     if (typeof window !== 'undefined') {
       localStorage.setItem(LOCAL_KEY_IMS_AUDITS, JSON.stringify(nextList));
     }
-    notifyAuditsSubscribers(nextList);
+    notifyAuditSubscribers(nextList);
   }
 
   if (isFirebaseConfigured && db) {
