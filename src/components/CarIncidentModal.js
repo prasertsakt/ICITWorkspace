@@ -133,7 +133,7 @@ export default function CarIncidentModal({
   const [topics, setTopics] = useState(() => {
     if (Array.isArray(record?.topics) && record.topics.length > 0) return record.topics;
     if (record?.topic) return [record.topic];
-    return IMS_AUDIT_TOPICS[0] ? [IMS_AUDIT_TOPICS[0]] : [];
+    return [];
   });
   const [clauses, setClauses] = useState(record?.clauses || '');
 
@@ -434,7 +434,7 @@ export default function CarIncidentModal({
       setDocNumber('');
       setStatus(CAR_INCIDENT_STATUS.NOT_YET_APPROVED);
       setStandard(IMS_STANDARDS[1] || 'ISO 9001:2015');
-      setTopics(IMS_AUDIT_TOPICS[0] ? [IMS_AUDIT_TOPICS[0]] : []);
+      setTopics([]);
       setClauses('');
 
       // Auto-set current user as requester if not specified
