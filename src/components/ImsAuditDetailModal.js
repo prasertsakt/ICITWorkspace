@@ -380,7 +380,9 @@ export default function ImsAuditDetailModal({
                     </div>
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-                    {audit.auditItems.map((it, idx) => (
+                    {audit.auditItems.map((it, idx) => {
+                      const itemResMeta = it.result ? IMS_RESULT_TYPES[it.result] : null;
+                      return (
                       <div
                         key={it.id || idx}
                         style={{
@@ -390,32 +392,49 @@ export default function ImsAuditDetailModal({
                           padding: '0.85rem 1rem',
                         }}
                       >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '0.45rem' }}>
-                          <span
-                            style={{
-                              fontSize: '0.75rem',
-                              fontWeight: 800,
-                              color: '#0284C7',
-                              background: '#E0F2FE',
-                              padding: '2px 8px',
-                              borderRadius: '6px',
-                            }}
-                          >
-                            รายการที่ {idx + 1}
-                          </span>
-                          {it.clauses && (
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '0.45rem', flexWrap: 'wrap' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                             <span
                               style={{
                                 fontSize: '0.75rem',
-                                fontWeight: 700,
-                                color: '#0369A1',
-                                background: '#FFFFFF',
-                                border: '1px solid #BAE6FD',
+                                fontWeight: 800,
+                                color: '#0284C7',
+                                background: '#E0F2FE',
                                 padding: '2px 8px',
                                 borderRadius: '6px',
                               }}
                             >
-                              Clauses: {it.clauses}
+                              รายการที่ {idx + 1}
+                            </span>
+                            {it.clauses && (
+                              <span
+                                style={{
+                                  fontSize: '0.75rem',
+                                  fontWeight: 700,
+                                  color: '#0369A1',
+                                  background: '#FFFFFF',
+                                  border: '1px solid #BAE6FD',
+                                  padding: '2px 8px',
+                                  borderRadius: '6px',
+                                }}
+                              >
+                                Clauses: {it.clauses}
+                              </span>
+                            )}
+                          </div>
+                          {itemResMeta && (
+                            <span
+                              style={{
+                                fontSize: '0.75rem',
+                                fontWeight: 800,
+                                color: itemResMeta.color,
+                                background: itemResMeta.bg,
+                                border: `1px solid ${itemResMeta.border}`,
+                                padding: '2px 8px',
+                                borderRadius: '6px',
+                              }}
+                            >
+                              {itemResMeta.code} ({itemResMeta.shortLabel})
                             </span>
                           )}
                         </div>
@@ -439,7 +458,8 @@ export default function ImsAuditDetailModal({
                           </div>
                         )}
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </>
               ) : (
@@ -534,12 +554,42 @@ export default function ImsAuditDetailModal({
                 {audit.recommendation || '-'}
               </div>
 
-              {/* ประเภทความไม่สอดคล้องที่พบ (Result C, NC, OFI in blue bold) */}
+              {/* ประเภทความไม่สอดคล้องที่พบ (Per-item Results or Single Result) */}
               <div style={{ color: '#64748B', fontWeight: 500 }}>
                 ประเภทความไม่สอดคล้องที่พบ
               </div>
               <div>
-                {resultMeta ? (
+                {Array.isArray(audit.auditItems) && audit.auditItems.length > 1 && audit.auditItems.some((it) => it.result) ? (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                    {audit.auditItems.map((it, idx) => {
+                      const itemResMeta = it.result ? IMS_RESULT_TYPES[it.result] : null;
+                      return (
+                        <div
+                          key={it.id || idx}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '6px',
+                            padding: '4px 10px',
+                            borderRadius: '8px',
+                            background: itemResMeta ? itemResMeta.bg : '#F8FAFC',
+                            border: `1px solid ${itemResMeta ? itemResMeta.border : '#E2E8F0'}`,
+                            fontSize: '0.825rem',
+                          }}
+                        >
+                          <span style={{ fontWeight: 700, color: '#475569' }}>รายการที่ {idx + 1}:</span>
+                          {itemResMeta ? (
+                            <span style={{ fontWeight: 800, color: itemResMeta.color }}>
+                              {itemResMeta.code} ({itemResMeta.shortLabel})
+                            </span>
+                          ) : (
+                            <span style={{ color: '#94A3B8' }}>ยังไม่สรุปผล</span>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : resultMeta ? (
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                     <span
                       style={{

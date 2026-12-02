@@ -166,10 +166,12 @@ export default function CarIncidentHubPage() {
 
     return iaAudits
       .filter((a) => {
-        // 1. Result must be NC (Non-Conformity)
+        // 1. Result must be NC (Non-Conformity) - checks report-level or any auditItem
         const res = String(a.result || a.resultType || a.overallResult || '').toUpperCase().trim();
+        const hasNcItem = Array.isArray(a.auditItems) && a.auditItems.some((it) => String(it.result || '').toUpperCase().trim() === 'NC');
         const isNC =
           res === 'NC' ||
+          hasNcItem ||
           (typeof a.findings === 'string' && a.findings.toUpperCase().includes('NC')) ||
           (typeof a.resultDetails === 'string' && a.resultDetails.toUpperCase().includes('NC'));
         if (!isNC) return false;

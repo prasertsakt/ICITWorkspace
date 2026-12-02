@@ -46,7 +46,7 @@ export default function ImsAuditModal({
     auditors: [{ id: '', name: '', email: '', department: '' }],
     auditees: [{ id: '', name: '', department: '', email: '' }],
     topic: IMS_AUDIT_TOPICS[0] || '',
-    auditItems: [{ id: 'item-1', item: '', clauses: '', expectedEvidence: '' }],
+    auditItems: [{ id: 'item-1', item: '', clauses: '', expectedEvidence: '', result: 'C' }],
     item: '',
     clauses: '',
     expectedEvidence: '',
@@ -194,7 +194,7 @@ export default function ImsAuditModal({
         }
       }
 
-      // 3. Parse Audit Items (supports both new auditItems array and legacy single item/clauses/expectedEvidence)
+      // 3. Parse Audit Items (supports both new auditItems array and legacy single item/clauses/expectedEvidence/result)
       const existingAuditItems =
         Array.isArray(auditData.auditItems) && auditData.auditItems.length > 0
           ? auditData.auditItems.map((it, idx) => ({
@@ -202,6 +202,7 @@ export default function ImsAuditModal({
               item: it.item || '',
               clauses: it.clauses || '',
               expectedEvidence: it.expectedEvidence || '',
+              result: it.result || auditData.result || 'C',
             }))
           : [
               {
@@ -209,6 +210,7 @@ export default function ImsAuditModal({
                 item: auditData.item || '',
                 clauses: auditData.clauses || '',
                 expectedEvidence: auditData.expectedEvidence || '',
+                result: auditData.result || 'C',
               },
             ];
 
@@ -237,7 +239,7 @@ export default function ImsAuditModal({
         auditors: [{ id: '', name: '', email: '', department: '' }],
         auditees: [{ id: '', name: '', department: '' }],
         topic: IMS_AUDIT_TOPICS[0] || '',
-        auditItems: [{ id: `item-${Date.now()}`, item: '', clauses: '', expectedEvidence: '' }],
+        auditItems: [{ id: `item-${Date.now()}`, item: '', clauses: '', expectedEvidence: '', result: 'C' }],
         item: '',
         clauses: '',
         expectedEvidence: '',
@@ -342,7 +344,7 @@ export default function ImsAuditModal({
       ...prev,
       auditItems: [
         ...(prev.auditItems || []),
-        { id: `item-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, item: '', clauses: '', expectedEvidence: '' },
+        { id: `item-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, item: '', clauses: '', expectedEvidence: '', result: 'C' },
       ],
     }));
   };
@@ -355,7 +357,7 @@ export default function ImsAuditModal({
         auditItems:
           next.length > 0
             ? next
-            : [{ id: `item-${Date.now()}`, item: '', clauses: '', expectedEvidence: '' }],
+            : [{ id: `item-${Date.now()}`, item: '', clauses: '', expectedEvidence: '', result: 'C' }],
       };
     });
   };
@@ -410,6 +412,7 @@ export default function ImsAuditModal({
         item: (it.item || '').trim(),
         clauses: (it.clauses || '').trim(),
         expectedEvidence: (it.expectedEvidence || '').trim(),
+        result: isApproved ? (it.result || 'C') : '',
       }))
       .filter((it) => it.item || it.clauses || it.expectedEvidence);
 
@@ -427,6 +430,15 @@ export default function ImsAuditModal({
       setErrorMsg(`กรุณาระบุข้อกำหนด (Clauses) ในรายการที่ ${missingClausesIndex + 1}`);
       return;
     }
+
+    // Compute overall result from per-item results (severity: NC > OFI > C) for backward compatibility
+    const overallResult = !isApproved
+      ? ''
+      : validAuditItems.some((it) => it.result === 'NC')
+        ? 'NC'
+        : validAuditItems.some((it) => it.result === 'OFI')
+          ? 'OFI'
+          : 'C';
 
     // Build backward-compatible summary strings for legacy views, search, CAR/OFI import, and emails
     const combinedItemText =
@@ -485,7 +497,7 @@ export default function ImsAuditModal({
         // If not yet approved by Lead IA, prevent entering findings into the record
         findings: isApproved ? formData.findings : '',
         recommendation: isApproved ? formData.recommendation : '',
-        result: isApproved ? formData.result : '',
+        result: overallResult,
         status: newStatus,
         leadRevisionComment: isResubmitting ? '' : (auditData?.leadRevisionComment || ''),
       });
@@ -1561,67 +1573,107 @@ export default function ImsAuditModal({
                   />
                 </div>
 
-                {/* ประเภทความไม่สอดคล้องที่พบ (C, NC, OFI) */}
+                {/* ประเภทความไม่สอดคล้องที่พบ (C, NC, OFI) แยกราย Item */}
                 <div>
                   <label
                     style={{
                       display: 'block',
                       fontSize: '0.875rem',
-                      fontWeight: 600,
+                      fontWeight: 700,
                       color: '#334155',
                       marginBottom: '0.5rem',
                     }}
                   >
-                    ประเภทความไม่สอดคล้องที่พบ (Result Output)
+                    ประเภทความไม่สอดคล้องที่พบ (Result Output) แยกรายการ <span style={{ color: '#EF4444' }}>*</span>
                   </label>
-                  <div
-                    style={{
-                      display: 'grid',
-                      gridTemplateColumns: 'repeat(3, 1fr)',
-                      gap: '0.75rem',
-                    }}
-                  >
-                    {Object.values(IMS_RESULT_TYPES).map((res) => {
-                      const isSelected = formData.result === res.code;
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                    {(formData.auditItems || []).map((auditItem, idx) => {
+                      const itemResult = auditItem.result || 'C';
                       return (
-                        <button
-                          key={res.code}
-                          type="button"
-                          onClick={() => setFormData({ ...formData, result: res.code })}
+                        <div
+                          key={auditItem.id || idx}
                           style={{
-                            padding: '0.75rem 0.5rem',
+                            background: '#FFFFFF',
+                            border: '1px solid #CBD5E1',
                             borderRadius: '10px',
-                            border: `2px solid ${isSelected ? res.color : '#CBD5E1'}`,
-                            background: isSelected ? res.bg : '#FFFFFF',
-                            cursor: 'pointer',
-                            display: 'flex',
-                            flexDirection: 'column',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            gap: '4px',
-                            transition: 'all 0.15s ease',
+                            padding: '0.85rem 1rem',
                           }}
                         >
-                          <span
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '0.5rem', flexWrap: 'wrap' }}>
+                            <span
+                              style={{
+                                fontSize: '0.75rem',
+                                fontWeight: 800,
+                                color: '#0284C7',
+                                background: '#E0F2FE',
+                                padding: '2px 8px',
+                                borderRadius: '6px',
+                                flexShrink: 0,
+                              }}
+                            >
+                              รายการที่ {idx + 1}
+                            </span>
+                            <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#0F172A', lineHeight: 1.4 }}>
+                              {auditItem.item?.trim() || '(ยังไม่ได้ระบุรายละเอียด Item)'}
+                            </span>
+                            {auditItem.clauses?.trim() && (
+                              <span style={{ fontSize: '0.75rem', color: '#64748B' }}>
+                                ({auditItem.clauses.trim()})
+                              </span>
+                            )}
+                          </div>
+                          <div
                             style={{
-                              fontSize: '1.15rem',
-                              fontWeight: 800,
-                              color: res.color,
+                              display: 'grid',
+                              gridTemplateColumns: 'repeat(3, 1fr)',
+                              gap: '0.6rem',
                             }}
                           >
-                            {res.code}
-                          </span>
-                          <span
-                            style={{
-                              fontSize: '0.75rem',
-                              fontWeight: 600,
-                              color: isSelected ? res.color : '#64748B',
-                              textAlign: 'center',
-                            }}
-                          >
-                            {res.code === 'C' ? 'Conformity' : res.code === 'NC' ? 'Non-Conformity' : 'OFI (Improvement)'}
-                          </span>
-                        </button>
+                            {Object.values(IMS_RESULT_TYPES).map((res) => {
+                              const isSelected = itemResult === res.code;
+                              return (
+                                <button
+                                  key={res.code}
+                                  type="button"
+                                  onClick={() => handleAuditItemChange(idx, 'result', res.code)}
+                                  style={{
+                                    padding: '0.6rem 0.5rem',
+                                    borderRadius: '8px',
+                                    border: `2px solid ${isSelected ? res.color : '#CBD5E1'}`,
+                                    background: isSelected ? res.bg : '#FFFFFF',
+                                    cursor: 'pointer',
+                                    display: 'flex',
+                                    flexDirection: 'column',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    gap: '2px',
+                                    transition: 'all 0.15s ease',
+                                  }}
+                                >
+                                  <span
+                                    style={{
+                                      fontSize: '1.05rem',
+                                      fontWeight: 800,
+                                      color: res.color,
+                                    }}
+                                  >
+                                    {res.code}
+                                  </span>
+                                  <span
+                                    style={{
+                                      fontSize: '0.72rem',
+                                      fontWeight: 600,
+                                      color: isSelected ? res.color : '#64748B',
+                                      textAlign: 'center',
+                                    }}
+                                  >
+                                    {res.code === 'C' ? 'Conformity' : res.code === 'NC' ? 'Non-Conformity' : 'OFI (Improvement)'}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
                       );
                     })}
                   </div>

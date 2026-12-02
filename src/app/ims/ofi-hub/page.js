@@ -167,7 +167,9 @@ export default function OfiHubPage() {
     return iaAudits.filter(
       (a) =>
         String(a.auditYear) === String(selectedYear) &&
-        (a.result === 'OFI' || a.overallResult === 'OFI')
+        (a.result === 'OFI' ||
+          a.overallResult === 'OFI' ||
+          (Array.isArray(a.auditItems) && a.auditItems.some((it) => it.result === 'OFI')))
     ).length;
   }, [iaAudits, selectedYear]);
 

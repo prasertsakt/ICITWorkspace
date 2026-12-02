@@ -185,9 +185,14 @@ export default function ImsAuditPage() {
       if (topicFilter !== 'ALL' && audit.topic !== topicFilter) {
         return false;
       }
-      // Result filter
-      if (resultFilter !== 'ALL' && audit.result !== resultFilter) {
-        return false;
+      // Result filter (checks both report-level result and per-item results)
+      if (resultFilter !== 'ALL') {
+        const hasItemMatch =
+          Array.isArray(audit.auditItems) &&
+          audit.auditItems.some((it) => it.result === resultFilter);
+        if (audit.result !== resultFilter && !hasItemMatch) {
+          return false;
+        }
       }
       // Status filter
       if (statusFilter !== 'ALL' && audit.status !== statusFilter) {
@@ -1476,9 +1481,36 @@ export default function ImsAuditPage() {
                           )}
                         </td>
 
-                        {/* ผลการตรวจ C / NC / OFI */}
+                        {/* ผลการตรวจ C / NC / OFI (รองรับแยกราย Item) */}
                         <td style={{ padding: '1rem', verticalAlign: 'top', whiteSpace: 'nowrap' }}>
-                          {resultMeta ? (
+                          {Array.isArray(audit.auditItems) && audit.auditItems.length > 1 && audit.auditItems.some((it) => it.result) ? (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                              {audit.auditItems.map((it, i) => {
+                                const itRes = it.result ? IMS_RESULT_TYPES[it.result] : null;
+                                return itRes ? (
+                                  <span
+                                    key={it.id || i}
+                                    style={{
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: '4px',
+                                      padding: '2px 7px',
+                                      borderRadius: '6px',
+                                      background: itRes.bg,
+                                      color: itRes.color,
+                                      border: `1px solid ${itRes.border}`,
+                                      fontSize: '0.75rem',
+                                      fontWeight: 800,
+                                      width: 'fit-content',
+                                    }}
+                                  >
+                                    <span style={{ opacity: 0.75, fontWeight: 700 }}>{i + 1}:</span>
+                                    {itRes.code}
+                                  </span>
+                                ) : null;
+                              })}
+                            </div>
+                          ) : resultMeta ? (
                             <span
                               style={{
                                 display: 'inline-flex',

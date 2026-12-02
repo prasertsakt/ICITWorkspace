@@ -154,7 +154,9 @@ export async function importOfiFromAudits(fiscalYear, audits, actor) {
   const ofiAudits = (audits || []).filter(
     (a) =>
       String(a.auditYear) === String(fiscalYear) &&
-      (a.result === 'OFI' || a.overallResult === 'OFI')
+      (a.result === 'OFI' ||
+        a.overallResult === 'OFI' ||
+        (Array.isArray(a.auditItems) && a.auditItems.some((it) => it.result === 'OFI')))
   );
 
   // Get existing OFI items for this year from cache / local storage to avoid duplicates

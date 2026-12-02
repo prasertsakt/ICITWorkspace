@@ -864,7 +864,16 @@ export function generateImsEvaluationNotificationHtml({ audit, appBaseUrl = '' }
                 </tr>
                 <tr>
                   <td style="padding: 8px 12px; color: #64748B; font-weight: 600; vertical-align: top;">Item (ข้อตรวจ):</td>
-                  <td style="padding: 8px 12px; color: #0284C7; vertical-align: top; white-space: pre-line;">${audit.item || '-'}</td>
+                  <td style="padding: 8px 12px; color: #0284C7; vertical-align: top; white-space: pre-line;">${
+                    Array.isArray(audit.auditItems) && audit.auditItems.length > 0
+                      ? audit.auditItems
+                          .map(
+                            (it, i) =>
+                              `${audit.auditItems.length > 1 ? `${i + 1}. ` : ''}${it.item || '-'}${it.result ? ` [${it.result}]` : ''}`
+                          )
+                          .join('\n')
+                      : audit.item || '-'
+                  }</td>
                 </tr>
                 <tr>
                   <td style="padding: 8px 12px; color: #64748B; font-weight: 600; vertical-align: top;">Clauses (ข้อกำหนด):</td>
