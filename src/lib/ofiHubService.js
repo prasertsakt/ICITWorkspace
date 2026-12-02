@@ -4,7 +4,7 @@
 
 import { db, isFirebaseConfigured } from './firebase';
 import { logActivity } from './activityLogService';
-import { cleanForFirestore } from './imsService';
+import { cleanForFirestore, sendEditUnlockEmail } from './imsService';
 import {
   collection,
   doc,
@@ -492,7 +492,7 @@ export function getOfiEditPermission(user, personnel, yearConfig, ofiItem, isAdm
 /**
  * Request permission to unlock & edit a specific OFI item when yearly editing is disabled
  */
-export async function requestOfiEditUnlock(ofiId, reason, actor) {
+export async function requestOfiEditUnlock(ofiId, reason, actor, recipientEmails = []) {
   const trimmedReason = (reason || '').trim();
   if (!trimmedReason) {
     throw new Error('กรุณาระบุเหตุผลในการขอเปิดการแก้ไข');
@@ -525,6 +525,24 @@ export async function requestOfiEditUnlock(ofiId, reason, actor) {
   if (isFirebaseConfigured && db) {
     await setDoc(doc(db, 'ims_ofi_hub', ofiId), cleanForFirestore({ editUnlockRequest: unlockReq, updatedAt: now }), { merge: true });
   }
+
+  // Send No-Reply email notification to DCC & Admin
+  try {
+    const allRecipients = (recipientEmails || []).filter(Boolean);
+    if (allRecipients.length > 0) {
+      sendEditUnlockEmail({
+        type: 'REQUEST',
+        module: 'OFI_HUB',
+        itemTitle: target?.sourceAuditTopic || ofiId,
+        itemSubtitle: target?.sourceItem || target?.sourceClauses || '',
+        fiscalYear: target?.fiscalYear || '',
+        reason: trimmedReason,
+        requesterName: unlockReq.requestedBy.name,
+        requesterEmail: unlockReq.requestedBy.email,
+        recipientEmails: allRecipients,
+      }).catch(() => {});
+    }
+  } catch (e) {}
 
   try {
     logActivity({
@@ -583,6 +601,24 @@ export async function reviewOfiEditUnlock(ofiId, approved, actor, isAdmin = fals
   if (isFirebaseConfigured && db) {
     await setDoc(doc(db, 'ims_ofi_hub', ofiId), cleanForFirestore(patch), { merge: true });
   }
+
+  // Send No-Reply email notification back to the requester
+  try {
+    if (existingReq?.requestedBy?.email) {
+      sendEditUnlockEmail({
+        type: approved ? 'APPROVED' : 'REJECTED',
+        module: 'OFI_HUB',
+        itemTitle: target?.sourceAuditTopic || ofiId,
+        itemSubtitle: target?.sourceItem || target?.sourceClauses || '',
+        fiscalYear: target?.fiscalYear || '',
+        reason: existingReq.reason || '',
+        reviewNote: updatedReq.reviewNote || '',
+        requesterName: existingReq.requestedBy.name || '',
+        requesterEmail: existingReq.requestedBy.email,
+        reviewerName,
+      }).catch(() => {});
+    }
+  } catch (e) {}
 
   try {
     logActivity({

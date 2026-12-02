@@ -1873,9 +1873,150 @@ export function canUserEditAudit(audit, user, personnel, yearConfig, isAdmin) {
 }
 
 /**
+ * Send No-Reply Email Notification for Edit Unlock Request / Review (IMS Audit & OFI Hub)
+ */
+export async function sendEditUnlockEmail({
+  type = 'REQUEST', // 'REQUEST' | 'APPROVED' | 'REJECTED'
+  module = 'IMS_AUDIT', // 'IMS_AUDIT' | 'OFI_HUB'
+  itemTitle = '',
+  itemSubtitle = '',
+  fiscalYear = '',
+  reason = '',
+  reviewNote = '',
+  requesterName = '',
+  requesterEmail = '',
+  reviewerName = '',
+  recipientEmails = [],
+}) {
+  const isAudit = module === 'IMS_AUDIT';
+  const moduleLabel = isAudit ? 'Internal Audit' : 'OFI Hub';
+  const baseUrl = typeof window !== 'undefined' ? window.location.origin : 'https://icitworkspace.web.app';
+  const targetUrl = `${baseUrl}${isAudit ? '/ims/audit' : '/ims/ofi-hub'}?openExternalBrowser=1`;
+
+  let toList = [];
+  if (type === 'REQUEST') {
+    toList = (recipientEmails || []).map((e) => (e || '').trim()).filter(Boolean);
+  } else {
+    if (requesterEmail && requesterEmail.trim()) {
+      toList = [requesterEmail.trim()];
+    }
+  }
+  toList = [...new Set(toList)];
+  if (toList.length === 0) return null;
+
+  const isReq = type === 'REQUEST';
+  const isApproved = type === 'APPROVED';
+
+  const bannerBg = isReq ? '#FFFBEB' : isApproved ? '#ECFDF5' : '#FEF2F2';
+  const bannerBorder = isReq ? '#FDE68A' : isApproved ? '#A7F3D0' : '#FECACA';
+  const bannerColor = isReq ? '#B45309' : isApproved ? '#047857' : '#DC2626';
+  const btnColor = isReq ? '#D97706' : isApproved ? '#059669' : '#475569';
+
+  const heading = isReq
+    ? '🔔 คำขอเปิดการแก้ไขรายการ (รอ Admin / DCC พิจารณา)'
+    : isApproved
+    ? '✅ อนุมัติคำขอเปิดการแก้ไขรายการแล้ว'
+    : '❌ ปฏิเสธคำขอเปิดการแก้ไขรายการ';
+
+  const subject = isReq
+    ? `[ระบบ IMS - ${moduleLabel}] คำขอเปิดการแก้ไข: ${itemTitle || 'รายการตรวจติดตาม'}`
+    : `[ระบบ IMS - ${moduleLabel}] ${isApproved ? 'อนุมัติ' : 'ปฏิเสธ'}คำขอเปิดการแก้ไข: ${itemTitle || 'รายการตรวจติดตาม'}`;
+
+  const htmlBody = `<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${subject}</title>
+</head>
+<body style="font-family: 'Sarabun', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background-color: #F8FAFC; margin: 0; padding: 24px 12px;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width: 620px; background-color: #FFFFFF; border-radius: 12px; overflow: hidden; border: 1px solid #E2E8F0; box-shadow: 0 4px 16px rgba(0,0,0,0.05);">
+          <tr>
+            <td style="padding: 18px 24px; background-color: #FFFFFF; border-bottom: 3px solid #0D9488;">
+              <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; color: #0D9488; font-weight: 700;">
+                สำนักคอมพิวเตอร์และเทคโนโลยีสารสนเทศ (ICIT)
+              </div>
+              <div style="font-size: 16px; font-weight: 700; color: #0F172A; margin-top: 2px;">
+                ระบบบริหารงาน IMS — ${moduleLabel}${fiscalYear ? ` (ปีงบประมาณ ${fiscalYear})` : ''}
+              </div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding: 16px 24px; background-color: ${bannerBg}; border-bottom: 1px solid ${bannerBorder};">
+              <div style="font-size: 15px; font-weight: 800; color: ${bannerColor};">${heading}</div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding: 20px 24px; font-size: 14px; color: #1E293B; line-height: 1.6;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 12px; font-size: 13.5px;">
+                <tr>
+                  <td width="130" style="padding: 6px 10px; color: #64748B; font-weight: 600; vertical-align: top;">หัวข้อ / รายการ:</td>
+                  <td style="padding: 6px 10px; color: #0F172A; font-weight: 700;">${itemTitle || '-'}</td>
+                </tr>
+                ${itemSubtitle ? `
+                <tr>
+                  <td style="padding: 6px 10px; color: #64748B; font-weight: 600; vertical-align: top;">รายละเอียด:</td>
+                  <td style="padding: 6px 10px; color: #334155; white-space: pre-line;">${itemSubtitle}</td>
+                </tr>` : ''}
+                <tr>
+                  <td style="padding: 6px 10px; color: #64748B; font-weight: 600;">ผู้ร้องขอ:</td>
+                  <td style="padding: 6px 10px; color: #0369A1; font-weight: 600;">${requesterName || '-'}</td>
+                </tr>
+                ${reason ? `
+                <tr>
+                  <td style="padding: 6px 10px; color: #64748B; font-weight: 600; vertical-align: top;">เหตุผลที่ขอเปิด:</td>
+                  <td style="padding: 6px 10px; color: #1E293B; white-space: pre-line;">${reason}</td>
+                </tr>` : ''}
+                ${!isReq ? `
+                <tr>
+                  <td style="padding: 6px 10px; color: #64748B; font-weight: 600;">ผู้พิจารณา:</td>
+                  <td style="padding: 6px 10px; color: #0F172A; font-weight: 600;">${reviewerName || 'Admin / DCC'}</td>
+                </tr>` : ''}
+                ${!isReq && reviewNote ? `
+                <tr>
+                  <td style="padding: 6px 10px; color: #64748B; font-weight: 600; vertical-align: top;">หมายเหตุ:</td>
+                  <td style="padding: 6px 10px; color: #1E293B; white-space: pre-line;">${reviewNote}</td>
+                </tr>` : ''}
+              </table>
+
+              <div style="text-align: center; margin-top: 22px;">
+                <a href="${targetUrl}" target="_blank" style="display: inline-block; background: ${btnColor}; color: #FFFFFF; text-decoration: none; padding: 11px 24px; border-radius: 8px; font-weight: 700; font-size: 14px;">
+                  ${isReq ? 'เข้าสู่ระบบเพื่อพิจารณาคำขอ' : 'เปิดดูรายการในระบบ'} &rarr;
+                </a>
+              </div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding: 14px 24px; background-color: #F8FAFC; border-top: 1px solid #E2E8F0; text-align: center; font-size: 12px; color: #64748B;">
+              <div style="display: inline-block; background-color: #FEF2F2; color: #DC2626; border: 1px solid #FCA5A5; font-size: 11px; font-weight: 600; padding: 3px 10px; border-radius: 9999px; margin-bottom: 6px;">
+                ⚠️ อีเมลนี้เป็นข้อความแจ้งเตือนอัตโนมัติจากระบบ (กรุณาอย่าตอบกลับ / No-Reply)
+              </div>
+              <div>สำนักคอมพิวเตอร์และเทคโนโลยีสารสนเทศ มหาวิทยาลัยเทคโนโลยีพระจอมเกล้าพระนครเหนือ</div>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+  return await sendImsEmailNotification({
+    to: toList.join(','),
+    subject,
+    htmlBody,
+    senderName: 'ระบบบริหารงาน IMS (No-Reply)',
+    category: isAudit ? 'IMS_AUDIT' : 'IMS_OFI',
+  });
+}
+
+/**
  * Request permission to unlock & edit a specific audit report when yearly editing is disabled
  */
-export async function requestAuditEditUnlock(auditId, reason, actor) {
+export async function requestAuditEditUnlock(auditId, reason, actor, recipientEmails = []) {
   const trimmedReason = (reason || '').trim();
   if (!trimmedReason) {
     throw new Error('กรุณาระบุเหตุผลในการขอเปิดการแก้ไข');
@@ -1912,6 +2053,25 @@ export async function requestAuditEditUnlock(auditId, reason, actor) {
   if (isFirebaseConfigured && db) {
     await setDoc(doc(db, 'ims_audits', auditId), cleanForFirestore({ editUnlockRequest: unlockReq, updatedAt: now }), { merge: true });
   }
+
+  // Send No-Reply email notification to DCC & Admin
+  try {
+    const yrCfg = cachedConfigMap[target?.auditYear || ''] || {};
+    const allRecipients = [...(recipientEmails || []), yrCfg.dccEmail].filter(Boolean);
+    if (allRecipients.length > 0) {
+      sendEditUnlockEmail({
+        type: 'REQUEST',
+        module: 'IMS_AUDIT',
+        itemTitle: target?.topic || auditId,
+        itemSubtitle: target?.item || '',
+        fiscalYear: target?.auditYear || '',
+        reason: trimmedReason,
+        requesterName: unlockReq.requestedBy.name,
+        requesterEmail: unlockReq.requestedBy.email,
+        recipientEmails: allRecipients,
+      }).catch(() => {});
+    }
+  } catch (e) {}
 
   try {
     logActivity({
@@ -1970,6 +2130,24 @@ export async function reviewAuditEditUnlock(auditId, approved, actor, isAdmin = 
   if (isFirebaseConfigured && db) {
     await setDoc(doc(db, 'ims_audits', auditId), cleanForFirestore(patch), { merge: true });
   }
+
+  // Send No-Reply email notification back to the requester
+  try {
+    if (existingReq?.requestedBy?.email) {
+      sendEditUnlockEmail({
+        type: approved ? 'APPROVED' : 'REJECTED',
+        module: 'IMS_AUDIT',
+        itemTitle: target?.topic || auditId,
+        itemSubtitle: target?.item || '',
+        fiscalYear: target?.auditYear || '',
+        reason: existingReq.reason || '',
+        reviewNote: updatedReq.reviewNote || '',
+        requesterName: existingReq.requestedBy.name || '',
+        requesterEmail: existingReq.requestedBy.email,
+        reviewerName,
+      }).catch(() => {});
+    }
+  } catch (e) {}
 
   try {
     logActivity({

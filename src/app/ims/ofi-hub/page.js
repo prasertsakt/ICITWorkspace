@@ -2702,8 +2702,12 @@ export default function OfiHubPage() {
             name: currentPersonnel?.name || currentUser?.displayName || currentUser?.email || 'ผู้ใช้งาน',
             email: currentUser?.email || currentPersonnel?.email || '',
           };
-          await requestOfiEditUnlock(unlockModalState.item.id, reason, actor);
-          showFeedback('ส่งคำขอเปิดการแก้ไขเรียบร้อยแล้ว (รอ Admin หรือ DCC พิจารณา)', 'success');
+          const adminEmails = (personnelList || [])
+            .filter((p) => String(p.role || '').toUpperCase() === 'ADMIN' && p.email)
+            .map((p) => p.email);
+          const recipientEmails = [yearlyConfig?.dccEmail, ...adminEmails].filter(Boolean);
+          await requestOfiEditUnlock(unlockModalState.item.id, reason, actor, recipientEmails);
+          showFeedback('ส่งคำขอเปิดการแก้ไขเรียบร้อยแล้ว และแจ้งเตือนทางอีเมลถึง DCC/Admin แล้ว', 'success');
         }}
         onApprove={async (reviewNote) => {
           const actor = {
