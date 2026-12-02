@@ -147,17 +147,52 @@ export function subscribeOfiItems(callback) {
 
 /**
  * Import OFI items from Internal Audit Reports for a given fiscal year
+ * Supports both legacy single-item audits and multi-item audits (auditItems with per-item result === 'OFI')
  * Only DCC or MR (or Admin) can trigger this action
  * Checks for duplicates against existing OFI records to prevent duplicate entries
  */
 export async function importOfiFromAudits(fiscalYear, audits, actor) {
-  const ofiAudits = (audits || []).filter(
-    (a) =>
-      String(a.auditYear) === String(fiscalYear) &&
-      (a.result === 'OFI' ||
-        a.overallResult === 'OFI' ||
-        (Array.isArray(a.auditItems) && a.auditItems.some((it) => it.result === 'OFI')))
+  const yearAudits = (audits || []).filter(
+    (a) => String(a.auditYear) === String(fiscalYear)
   );
+
+  // Expand each audit into individual OFI candidates (supports per-item results in auditItems)
+  const ofiCandidates = [];
+  for (const audit of yearAudits) {
+    if (Array.isArray(audit.auditItems) && audit.auditItems.length > 0) {
+      const hasAnyItemResult = audit.auditItems.some((it) => !!it.result);
+      if (hasAnyItemResult) {
+        audit.auditItems.forEach((it, idx) => {
+          if (it.result === 'OFI') {
+            ofiCandidates.push({
+              audit,
+              sourceAuditItemId: it.id || `item-${idx + 1}`,
+              sourceItem: it.item || '',
+              sourceClauses: it.clauses || '',
+              sourceExpectedEvidence: it.expectedEvidence || '',
+            });
+          }
+        });
+      } else if (audit.result === 'OFI' || audit.overallResult === 'OFI') {
+        // Legacy fallback when auditItems exist without per-item result
+        ofiCandidates.push({
+          audit,
+          sourceAuditItemId: '',
+          sourceItem: audit.item || '',
+          sourceClauses: audit.clauses || '',
+          sourceExpectedEvidence: audit.expectedEvidence || '',
+        });
+      }
+    } else if (audit.result === 'OFI' || audit.overallResult === 'OFI') {
+      ofiCandidates.push({
+        audit,
+        sourceAuditItemId: '',
+        sourceItem: audit.item || '',
+        sourceClauses: audit.clauses || '',
+        sourceExpectedEvidence: audit.expectedEvidence || '',
+      });
+    }
+  }
 
   // Get existing OFI items for this year from cache / local storage to avoid duplicates
   let allExisting = cachedOfiItems ? [...cachedOfiItems] : [];
@@ -173,34 +208,52 @@ export async function importOfiFromAudits(fiscalYear, audits, actor) {
     (item) => String(item.fiscalYear) === String(fiscalYear)
   );
 
-  // Set of known source audit IDs & item IDs
-  const existingSourceIds = new Set(
-    existingInYear.map((item) => item.sourceAuditId).filter(Boolean)
-  );
+  // Set of known item IDs
   const existingItemIds = new Set(
     existingInYear.map((item) => item.id).filter(Boolean)
   );
 
-  // Robust duplicate checker
-  const isDuplicate = (audit) => {
-    // 1. Direct ID match
-    if (existingSourceIds.has(audit.id) || existingItemIds.has(audit.id)) {
+  // Robust duplicate checker supporting per-item granularity
+  const isDuplicate = (candidate) => {
+    const { audit, sourceAuditItemId, sourceItem, sourceClauses } = candidate;
+
+    // 1. Direct record ID match
+    if (existingItemIds.has(audit.id)) {
       return true;
     }
 
-    // 2. Exact or normalized Topic + Clauses / Findings matching
     const topicNorm = (audit.topic || '').trim().toLowerCase();
-    const clausesNorm = (audit.clauses || '').trim().toLowerCase();
-    const findingsNorm = (audit.findings || '').trim().toLowerCase();
+    const clausesNorm = (sourceClauses || '').trim().toLowerCase();
+    const itemTextNorm = (sourceItem || '').trim().toLowerCase();
 
-    return existingInYear.some((item) => {
-      const itemTopic = (item.sourceAuditTopic || '').trim().toLowerCase();
-      const itemClauses = (item.sourceClauses || '').trim().toLowerCase();
-      const itemFindings = (item.sourceFindings || '').trim().toLowerCase();
+    return existingInYear.some((existing) => {
+      // 2. Same sourceAuditId check
+      if (existing.sourceAuditId && existing.sourceAuditId === audit.id) {
+        // Both have sourceAuditItemId -> compare item IDs directly
+        if (sourceAuditItemId && existing.sourceAuditItemId) {
+          return existing.sourceAuditItemId === sourceAuditItemId;
+        }
+        // Legacy existing record (no sourceAuditItemId)
+        if (!sourceAuditItemId) {
+          return true;
+        }
+        // Legacy record imported before per-item tracking: match by item text or clauses
+        const exItemNorm = (existing.sourceItem || existing.item || '').trim().toLowerCase();
+        if (itemTextNorm && exItemNorm && (exItemNorm === itemTextNorm || exItemNorm.includes(itemTextNorm))) {
+          return true;
+        }
+        return false;
+      }
 
-      if (topicNorm && itemTopic === topicNorm) {
-        if (clausesNorm && itemClauses === clausesNorm) return true;
-        if (findingsNorm && itemFindings === findingsNorm) return true;
+      // 3. Normalized Topic + Item + Clauses matching (prevents cross-record duplicates)
+      const exTopic = (existing.sourceAuditTopic || '').trim().toLowerCase();
+      const exClauses = (existing.sourceClauses || '').trim().toLowerCase();
+      const exItem = (existing.sourceItem || existing.item || '').trim().toLowerCase();
+
+      if (topicNorm && exTopic === topicNorm) {
+        if (itemTextNorm && exItem === itemTextNorm && (!clausesNorm || !exClauses || exClauses === clausesNorm)) {
+          return true;
+        }
       }
       return false;
     });
@@ -210,8 +263,9 @@ export async function importOfiFromAudits(fiscalYear, audits, actor) {
   let skippedCount = 0;
   const now = new Date().toISOString();
 
-  for (const audit of ofiAudits) {
-    if (isDuplicate(audit)) {
+  for (const candidate of ofiCandidates) {
+    const { audit, sourceAuditItemId, sourceItem, sourceClauses, sourceExpectedEvidence } = candidate;
+    if (isDuplicate(candidate)) {
       skippedCount++;
       continue; // Skip duplicate
     }
@@ -220,10 +274,11 @@ export async function importOfiFromAudits(fiscalYear, audits, actor) {
       id: `ofi-${fiscalYear}-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
       fiscalYear: String(fiscalYear),
       sourceAuditId: audit.id,
+      sourceAuditItemId: sourceAuditItemId || '',
       sourceAuditTopic: audit.topic || '',
-      sourceClauses: audit.clauses || '',
-      sourceItem: audit.item || '',
-      sourceExpectedEvidence: audit.expectedEvidence || '',
+      sourceClauses: sourceClauses || '',
+      sourceItem: sourceItem || '',
+      sourceExpectedEvidence: sourceExpectedEvidence || '',
       sourceFindings: audit.findings || '',
       sourceRecommendation: audit.recommendation || '',
       sourceStandard: audit.isoStandard || audit.standard || 'IMS 9001/27001',
@@ -281,19 +336,19 @@ export async function importOfiFromAudits(fiscalYear, audits, actor) {
     logActivity({
       category: 'IMS_OFI',
       action: 'IMPORT_OFI',
-      details: `นำเข้า OFI จาก Internal Audit Report ปีงบประมาณ ${fiscalYear} — พบทั้งหมด ${ofiAudits.length} รายการ, นำเข้าใหม่ ${newItems.length} รายการ, ข้ามรายการซ้ำ ${skippedCount} รายการ`,
+      details: `นำเข้า OFI จาก Internal Audit Report ปีงบประมาณ ${fiscalYear} — พบทั้งหมด ${ofiCandidates.length} รายการ, นำเข้าใหม่ ${newItems.length} รายการ, ข้ามรายการซ้ำ ${skippedCount} รายการ`,
       actorEmail: actor?.email,
       actorName: actor?.name,
       metadata: {
         fiscalYear,
-        totalOfi: ofiAudits.length,
+        totalOfi: ofiCandidates.length,
         newItems: newItems.length,
         skipped: skippedCount,
       },
     });
   } catch (e) {}
 
-  return { totalOfi: ofiAudits.length, newItems: newItems.length, skippedCount };
+  return { totalOfi: ofiCandidates.length, newItems: newItems.length, skippedCount };
 }
 
 // Backward compatibility alias

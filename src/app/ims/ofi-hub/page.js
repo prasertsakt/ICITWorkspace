@@ -162,15 +162,20 @@ export default function OfiHubPage() {
     return ofiItems.filter((item) => String(item.fiscalYear) === String(selectedYear));
   }, [ofiItems, selectedYear]);
 
-  // Count OFI from IA audits for current fiscal year
+  // Count OFI items from IA audits for current fiscal year (supports multi-item audits)
   const availableIaOfiCount = useMemo(() => {
-    return iaAudits.filter(
-      (a) =>
-        String(a.auditYear) === String(selectedYear) &&
-        (a.result === 'OFI' ||
-          a.overallResult === 'OFI' ||
-          (Array.isArray(a.auditItems) && a.auditItems.some((it) => it.result === 'OFI')))
-    ).length;
+    return iaAudits
+      .filter((a) => String(a.auditYear) === String(selectedYear))
+      .reduce((sum, a) => {
+        if (Array.isArray(a.auditItems) && a.auditItems.length > 0) {
+          const hasAnyItemResult = a.auditItems.some((it) => !!it.result);
+          if (hasAnyItemResult) {
+            return sum + a.auditItems.filter((it) => it.result === 'OFI').length;
+          }
+          return sum + (a.result === 'OFI' || a.overallResult === 'OFI' ? 1 : 0);
+        }
+        return sum + (a.result === 'OFI' || a.overallResult === 'OFI' ? 1 : 0);
+      }, 0);
   }, [iaAudits, selectedYear]);
 
   // Summary Metrics for Dashboard
