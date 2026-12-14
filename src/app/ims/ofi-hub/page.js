@@ -2694,6 +2694,7 @@ export default function OfiHubPage() {
         fiscalYear={selectedYear}
         personnelList={personnelList}
         availableYears={availableYears}
+        iaAudits={iaAudits}
       />
 
       {/* OFI WYSIWYG Detail Modal */}

@@ -15,9 +15,12 @@ import {
   AlertCircle,
   Clock,
   Sparkles,
+  Plus,
+  Trash2,
+  Download,
 } from 'lucide-react';
 import { PREDEFINED_DEPARTMENTS, IMS_STANDARDS, IMS_AUDIT_TOPICS } from '@/lib/constants';
-import { OFI_IMPLEMENT_OPTIONS, OFI_STATUS_OPTIONS } from '@/lib/ofiHubService';
+import { OFI_IMPLEMENT_OPTIONS, OFI_STATUS_OPTIONS, resolveOfiFoundEvidences, getLinkedAuditFoundEvidences } from '@/lib/ofiHubService';
 import { subscribeImsAuditTopics } from '@/lib/imsService';
 
 const STANDARD_OPTIONS = [
@@ -33,6 +36,7 @@ export default function OfiFormModal({
   fiscalYear = '2569',
   personnelList = [],
   availableYears = ['2570', '2569', '2568'],
+  iaAudits = [],
 }) {
   const [topicsList, setTopicsList] = useState(IMS_AUDIT_TOPICS || []);
   const [selectedYear, setSelectedYear] = useState(fiscalYear);
@@ -44,6 +48,7 @@ export default function OfiFormModal({
   const [item, setItem] = useState('');
   const [expectedEvidence, setExpectedEvidence] = useState('');
   const [findings, setFindings] = useState('');
+  const [foundEvidences, setFoundEvidences] = useState(['']);
   const [recommendation, setRecommendation] = useState('');
   const [implement, setImplement] = useState('');
   const [status, setStatus] = useState('');
@@ -56,6 +61,7 @@ export default function OfiFormModal({
   const [errorMsg, setErrorMsg] = useState('');
 
   const isEditing = Boolean(ofiItem && ofiItem.id);
+  const linkedAuditEvidences = getLinkedAuditFoundEvidences(ofiItem, iaAudits);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -97,6 +103,8 @@ export default function OfiFormModal({
         setItem(ofiItem.sourceItem || ofiItem.item || '');
         setExpectedEvidence(ofiItem.sourceExpectedEvidence || ofiItem.expectedEvidence || '');
         setFindings(ofiItem.sourceFindings || ofiItem.findings || '');
+        const resolvedEv = resolveOfiFoundEvidences(ofiItem, iaAudits);
+        setFoundEvidences(resolvedEv.length > 0 ? resolvedEv : ['']);
         setRecommendation(ofiItem.sourceRecommendation || ofiItem.recommendation || '');
         setImplement(ofiItem.implement || '');
         setStatus(ofiItem.status || '');
@@ -114,6 +122,7 @@ export default function OfiFormModal({
         setItem('');
         setExpectedEvidence('');
         setFindings('');
+        setFoundEvidences(['']);
         setRecommendation('');
         setImplement('');
         setStatus('');
@@ -190,10 +199,12 @@ export default function OfiFormModal({
       sourceItem: item.trim(),
       sourceExpectedEvidence: expectedEvidence.trim(),
       sourceFindings: findings.trim(),
+      sourceFoundEvidences: foundEvidences.map((ev) => String(ev || '').trim()).filter(Boolean),
       sourceRecommendation: recommendation.trim(),
       item: item.trim(),
       expectedEvidence: expectedEvidence.trim(),
       findings: findings.trim(),
+      foundEvidences: foundEvidences.map((ev) => String(ev || '').trim()).filter(Boolean),
       recommendation: recommendation.trim(),
       implement: implement || '',
       status: implement === 'YES' ? (status || OFI_STATUS_OPTIONS.ON_PROCESS) : '',
@@ -621,6 +632,127 @@ export default function OfiFormModal({
                 }}
                 required
               />
+            </div>
+
+            {/* Row 5.5: รายการหลักฐานที่ตรวจพบ (Found Evidences Bullet List) */}
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap', marginBottom: '0.4rem' }}>
+                <label style={{ fontSize: '0.85rem', fontWeight: 700, color: '#0F766E' }}>
+                  รายการหลักฐานที่ตรวจพบ (สอบทานเอกสาร/การสัมภาษณ์/การสังเกตการณ์)
+                </label>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                  {linkedAuditEvidences.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFoundEvidences((prev) => {
+                          const existing = prev.map((e) => String(e || '').trim()).filter(Boolean);
+                          const merged = [...existing];
+                          linkedAuditEvidences.forEach((ev) => {
+                            if (!merged.includes(ev)) merged.push(ev);
+                          });
+                          return merged.length > 0 ? merged : [''];
+                        });
+                      }}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                        padding: '4px 10px',
+                        borderRadius: '8px',
+                        border: '1px solid #99F6E4',
+                        background: '#F0FDFA',
+                        color: '#0F766E',
+                        fontSize: '0.75rem',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <Download size={13} />
+                      <span>ดึงจาก Audit ({linkedAuditEvidences.length})</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setFoundEvidences((prev) => [...prev, ''])}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                      padding: '4px 10px',
+                      borderRadius: '8px',
+                      border: '1px solid #86EFAC',
+                      background: '#F0FDF4',
+                      color: '#15803D',
+                      fontSize: '0.75rem',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <Plus size={13} />
+                    <span>เพิ่มรายการ</span>
+                  </button>
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                {(Array.isArray(foundEvidences) && foundEvidences.length > 0 ? foundEvidences : ['']).map((evText, evIdx, evArr) => (
+                  <div key={evIdx} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <span style={{ color: '#0F766E', fontWeight: 900, fontSize: '1.1rem', lineHeight: 1, flexShrink: 0 }}>
+                      •
+                    </span>
+                    <input
+                      type="text"
+                      value={evText}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setFoundEvidences((prev) => {
+                          const next = [...prev];
+                          next[evIdx] = val;
+                          return next;
+                        });
+                      }}
+                      placeholder={`ระบุหลักฐานที่ ${evIdx + 1} (เช่น สอบทานเอกสาร..., สัมภาษณ์..., สังเกตการณ์...)`}
+                      style={{
+                        flex: 1,
+                        padding: '0.55rem 0.75rem',
+                        borderRadius: '8px',
+                        border: '1px solid #CBD5E1',
+                        fontSize: '0.85rem',
+                        background: '#FFFFFF',
+                        color: '#1E293B',
+                        outline: 'none',
+                      }}
+                    />
+                    {evArr.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFoundEvidences((prev) => {
+                            const filtered = prev.filter((_, i) => i !== evIdx);
+                            return filtered.length > 0 ? filtered : [''];
+                          });
+                        }}
+                        title="ลบรายการหลักฐานนี้"
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          padding: '6px',
+                          borderRadius: '6px',
+                          border: '1px solid #FECACA',
+                          background: '#FEF2F2',
+                          color: '#DC2626',
+                          cursor: 'pointer',
+                          flexShrink: 0,
+                        }}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
             </div>
 
             {/* Row 6: ข้อเสนอแนะ (Recommendation) */}
