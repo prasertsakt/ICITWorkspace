@@ -324,6 +324,7 @@ export default function CarIncidentHubPage() {
         const docNo = (item.docNumber || '').toLowerCase();
         const top = `${item.topic || ''} ${Array.isArray(item.topics) ? item.topics.join(' ') : ''}`.toLowerCase();
         const desc = (item.description || '').toLowerCase();
+        const evText = (Array.isArray(item.foundEvidences) ? item.foundEvidences.join(' ') : '').toLowerCase();
         const reqNames = (item.requesters || []).map((r) => (r.name || '').toLowerCase()).join(' ');
         const recNames = (item.requestees || []).map((r) => (r.name || '').toLowerCase()).join(' ');
         const sevObj = item.severityLevel && CAR_SEVERITY_INFO[item.severityLevel];
@@ -333,6 +334,7 @@ export default function CarIncidentHubPage() {
           !docNo.includes(q) &&
           !top.includes(q) &&
           !desc.includes(q) &&
+          !evText.includes(q) &&
           !reqNames.includes(q) &&
           !recNames.includes(q) &&
           !sevText.includes(q)

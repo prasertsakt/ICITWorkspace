@@ -157,6 +157,11 @@ export default function CarIncidentModal({
     record?.requestDate || new Date().toISOString().split('T')[0]
   );
   const [description, setDescription] = useState(record?.description || '');
+  const [foundEvidences, setFoundEvidences] = useState(
+    Array.isArray(record?.foundEvidences) && record.foundEvidences.length > 0
+      ? record.foundEvidences
+      : ['']
+  );
   const [requestees, setRequestees] = useState(record?.requestees || []);
 
   // Part 2
@@ -392,6 +397,11 @@ export default function CarIncidentModal({
       setProblemStatus(record.problemStatus || 'INTERNAL');
       setRequestDate(record.requestDate || new Date().toISOString().split('T')[0]);
       setDescription(record.description || '');
+      setFoundEvidences(
+        Array.isArray(record.foundEvidences) && record.foundEvidences.length > 0
+          ? record.foundEvidences
+          : ['']
+      );
       setRequestees(record.requestees || []);
 
       setSeverityLevel(record.severityLevel ? String(record.severityLevel) : '');
@@ -449,6 +459,7 @@ export default function CarIncidentModal({
       setProblemStatus('INTERNAL');
       setRequestDate(new Date().toISOString().split('T')[0]);
       setDescription('');
+      setFoundEvidences(['']);
       setRequestees([]);
 
       setSeverityLevel('');
@@ -536,14 +547,12 @@ export default function CarIncidentModal({
     const resolvedFoundEvidences = Array.isArray(rawEvidences)
       ? rawEvidences.map((ev) => String(ev || '').trim()).filter(Boolean)
       : [];
-    const evidenceBlock = resolvedFoundEvidences.length > 0
-      ? `\n\nรายการหลักฐานที่ตรวจพบ (สอบทานเอกสาร/การสัมภาษณ์/การสังเกตการณ์):\n${resolvedFoundEvidences.map((ev) => `• ${ev}`).join('\n')}`
-      : '';
     const itemLabel = audit.itemIndex || (firstNcItem ? (audit.auditItems.indexOf(firstNcItem) + 1) : '');
     const itemPrefix = (audit.sourceAuditItemId || firstNcItem) && resolvedItemText ? `[รายการที่ ${itemLabel}: ${resolvedItemText}]\n` : '';
-    const fullDescription = `${itemPrefix && !baseFindings.includes(resolvedItemText) ? `${itemPrefix}${baseFindings}`.trim() : baseFindings}${evidenceBlock}`.trim();
+    const fullDescription = (itemPrefix && !baseFindings.includes(resolvedItemText) ? `${itemPrefix}${baseFindings}` : baseFindings).trim();
     setClauses(resolvedClauses);
     setDescription(fullDescription);
+    setFoundEvidences(resolvedFoundEvidences.length > 0 ? resolvedFoundEvidences : ['']);
     setSourceAuditId(audit.sourceAuditId || audit.id);
     setSourceAuditItemId(audit.sourceAuditItemId || firstNcItem?.id || null);
     setSourceAuditCode(audit.auditCode || audit.docNumber || audit.id);
@@ -860,6 +869,7 @@ export default function CarIncidentModal({
         problemStatus,
         requestDate,
         description,
+        foundEvidences: foundEvidences.map((ev) => String(ev || '').trim()).filter(Boolean),
         requestees,
 
         // Part 2
@@ -1933,6 +1943,96 @@ export default function CarIncidentModal({
                   fontFamily: 'inherit',
                 }}
               />
+            </div>
+
+            {/* Found Evidences Bullet List */}
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '0.45rem', flexWrap: 'wrap' }}>
+                <label style={{ fontSize: '0.825rem', fontWeight: 700, color: '#334155' }}>
+                  รายการหลักฐานที่ตรวจพบ (สอบทานเอกสาร/การสัมภาษณ์/การสังเกตการณ์)
+                </label>
+                {canEditPart1 && (
+                  <button
+                    type="button"
+                    onClick={() => setFoundEvidences((prev) => [...prev, ''])}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                      padding: '4px 10px',
+                      borderRadius: '8px',
+                      border: '1px solid #86EFAC',
+                      background: '#F0FDF4',
+                      color: '#15803D',
+                      fontSize: '0.75rem',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <Plus size={13} />
+                    <span>เพิ่มรายการ</span>
+                  </button>
+                )}
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                {(Array.isArray(foundEvidences) && foundEvidences.length > 0 ? foundEvidences : ['']).map((evText, evIdx, evArr) => (
+                  <div key={evIdx} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <span style={{ color: '#0F766E', fontWeight: 900, fontSize: '1.1rem', lineHeight: 1, flexShrink: 0 }}>
+                      •
+                    </span>
+                    <input
+                      type="text"
+                      value={evText}
+                      disabled={!canEditPart1}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setFoundEvidences((prev) => {
+                          const next = [...prev];
+                          next[evIdx] = val;
+                          return next;
+                        });
+                      }}
+                      placeholder={`ระบุหลักฐานที่ ${evIdx + 1} (เช่น สอบทานเอกสาร..., สัมภาษณ์..., สังเกตการณ์...)`}
+                      style={{
+                        flex: 1,
+                        padding: '0.5rem 0.7rem',
+                        borderRadius: '8px',
+                        border: '1px solid #CBD5E1',
+                        fontSize: '0.85rem',
+                        background: canEditPart1 ? '#FFFFFF' : '#F8FAFC',
+                        color: '#1E293B',
+                      }}
+                    />
+                    {canEditPart1 && evArr.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFoundEvidences((prev) => {
+                            const filtered = prev.filter((_, i) => i !== evIdx);
+                            return filtered.length > 0 ? filtered : [''];
+                          });
+                        }}
+                        title="ลบรายการหลักฐานนี้"
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          padding: '6px',
+                          borderRadius: '6px',
+                          border: '1px solid #FECACA',
+                          background: '#FEF2F2',
+                          color: '#DC2626',
+                          cursor: 'pointer',
+                          flexShrink: 0,
+                        }}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
         )}
