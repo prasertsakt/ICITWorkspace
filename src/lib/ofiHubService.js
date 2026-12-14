@@ -663,3 +663,47 @@ export async function relockOfiEdit(ofiId, actor, isAdmin = false, isDcc = false
   }
   return patch;
 }
+
+/**
+ * Pull foundEvidences directly from the linked Internal Audit item (if any)
+ */
+export function getLinkedAuditFoundEvidences(ofiItem, iaAudits = []) {
+  if (!ofiItem?.sourceAuditId || !Array.isArray(iaAudits) || iaAudits.length === 0) {
+    return [];
+  }
+  const linkedAudit = iaAudits.find((a) => a.id === ofiItem.sourceAuditId);
+  if (!linkedAudit) return [];
+
+  let rawList = [];
+  if (ofiItem.sourceAuditItemId && Array.isArray(linkedAudit.auditItems)) {
+    const linkedSubItem = linkedAudit.auditItems.find((it) => it.id === ofiItem.sourceAuditItemId);
+    rawList = Array.isArray(linkedSubItem?.foundEvidences) ? linkedSubItem.foundEvidences : [];
+  } else if (Array.isArray(linkedAudit.auditItems) && linkedAudit.auditItems.length > 0) {
+    const firstOfi =
+      linkedAudit.auditItems.find((it) => String(it.result || '').toUpperCase().trim() === 'OFI') ||
+      linkedAudit.auditItems[0];
+    rawList = Array.isArray(firstOfi?.foundEvidences) ? firstOfi.foundEvidences : [];
+  }
+
+  if (rawList.length === 0 && Array.isArray(linkedAudit.foundEvidences)) {
+    rawList = linkedAudit.foundEvidences;
+  }
+
+  return rawList.map((ev) => String(ev || '').trim()).filter(Boolean);
+}
+
+/**
+ * Resolve foundEvidences for an OFI item:
+ * 1) Use saved sourceFoundEvidences / foundEvidences if present
+ * 2) Fallback to linked Internal Audit item's foundEvidences for legacy imported items
+ */
+export function resolveOfiFoundEvidences(ofiItem, iaAudits = []) {
+  if (!ofiItem) return [];
+  if (Array.isArray(ofiItem.sourceFoundEvidences) && ofiItem.sourceFoundEvidences.length > 0) {
+    return ofiItem.sourceFoundEvidences.map((ev) => String(ev || '').trim()).filter(Boolean);
+  }
+  if (Array.isArray(ofiItem.foundEvidences) && ofiItem.foundEvidences.length > 0) {
+    return ofiItem.foundEvidences.map((ev) => String(ev || '').trim()).filter(Boolean);
+  }
+  return getLinkedAuditFoundEvidences(ofiItem, iaAudits);
+}

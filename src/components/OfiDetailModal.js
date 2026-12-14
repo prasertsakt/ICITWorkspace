@@ -24,7 +24,11 @@ import {
   AlertCircle,
   CheckCircle2,
   Lock,
+  Plus,
+  Trash2,
+  Download,
 } from 'lucide-react';
+import { resolveOfiFoundEvidences, getLinkedAuditFoundEvidences } from '@/lib/ofiHubService';
 
 /**
  * OFI Detail Modal with WYSIWYG editor
@@ -39,19 +43,24 @@ export default function OfiDetailModal({
   ofiItem,
   onSave,
   editPermission = 'VIEW', // 'FULL' | 'MR' | 'ASSIGNEE' | 'VIEW'
+  iaAudits = [],
 }) {
   const editorRef = useRef(null);
   const [contentHtml, setContentHtml] = useState('');
+  const [foundEvidences, setFoundEvidences] = useState(['']);
   const [isSaving, setIsSaving] = useState(false);
   const [activeTab, setActiveTab] = useState('edit'); // 'edit' | 'preview'
   const [saved, setSaved] = useState(false);
 
   const canEdit = editPermission === 'FULL' || editPermission === 'MR' || editPermission === 'ASSIGNEE';
+  const linkedAuditEvidences = getLinkedAuditFoundEvidences(ofiItem, iaAudits);
 
   useEffect(() => {
     if (isOpen && ofiItem) {
       const html = ofiItem.detailsHtml || '';
       setContentHtml(html);
+      const resolvedEv = resolveOfiFoundEvidences(ofiItem, iaAudits);
+      setFoundEvidences(resolvedEv.length > 0 ? resolvedEv : ['']);
       setSaved(false);
       setActiveTab(canEdit ? 'edit' : 'preview');
       // Defer setting innerHTML until after render
@@ -156,9 +165,12 @@ export default function OfiDetailModal({
   const handleSave = async () => {
     setIsSaving(true);
     try {
+      const cleanedEvidences = foundEvidences.map((ev) => String(ev || '').trim()).filter(Boolean);
       await onSave({
         ...ofiItem,
         detailsHtml: contentHtml,
+        sourceFoundEvidences: cleanedEvidences,
+        foundEvidences: cleanedEvidences,
       });
       setSaved(true);
       setTimeout(() => setSaved(false), 2500);
@@ -312,22 +324,135 @@ export default function OfiDetailModal({
               <span style={{ color: '#334155' }}>{ofiItem.sourceFindings || ofiItem.findings || '-'}</span>
             </div>
             {(() => {
-              const foundEvList = Array.isArray(ofiItem.sourceFoundEvidences) && ofiItem.sourceFoundEvidences.length > 0
-                ? ofiItem.sourceFoundEvidences
-                : Array.isArray(ofiItem.foundEvidences) && ofiItem.foundEvidences.length > 0
-                  ? ofiItem.foundEvidences
-                  : [];
-              if (foundEvList.length === 0) return null;
+              const nonEmptyList = foundEvidences.map((ev) => String(ev || '').trim()).filter(Boolean);
+              if (!canEdit && nonEmptyList.length === 0) return null;
               return (
-                <div style={{ gridColumn: '1 / -1' }}>
-                  <div style={{ color: '#0F766E', fontWeight: 600, marginBottom: '2px' }}>
-                    รายการหลักฐานที่ตรวจพบ (สอบทานเอกสาร/การสัมภาษณ์/การสังเกตการณ์):
+                <div style={{ gridColumn: '1 / -1', marginTop: '4px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap', marginBottom: '6px' }}>
+                    <span style={{ color: '#0F766E', fontWeight: 700, fontSize: '0.825rem' }}>
+                      รายการหลักฐานที่ตรวจพบ (สอบทานเอกสาร/การสัมภาษณ์/การสังเกตการณ์):
+                    </span>
+                    {canEdit && (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                        {linkedAuditEvidences.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setFoundEvidences((prev) => {
+                                const existing = prev.map((e) => String(e || '').trim()).filter(Boolean);
+                                const merged = [...existing];
+                                linkedAuditEvidences.forEach((ev) => {
+                                  if (!merged.includes(ev)) merged.push(ev);
+                                });
+                                return merged.length > 0 ? merged : [''];
+                              });
+                            }}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '4px',
+                              padding: '3px 9px',
+                              borderRadius: '6px',
+                              border: '1px solid #99F6E4',
+                              background: '#F0FDFA',
+                              color: '#0F766E',
+                              fontSize: '0.725rem',
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <Download size={12} />
+                            <span>ดึงจาก Audit ({linkedAuditEvidences.length})</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setFoundEvidences((prev) => [...prev, ''])}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '4px',
+                            padding: '3px 9px',
+                            borderRadius: '6px',
+                            border: '1px solid #86EFAC',
+                            background: '#F0FDF4',
+                            color: '#15803D',
+                            fontSize: '0.725rem',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          <Plus size={12} />
+                          <span>เพิ่มรายการ</span>
+                        </button>
+                      </div>
+                    )}
                   </div>
-                  <ul style={{ margin: 0, paddingLeft: '1.25rem', listStyleType: 'disc', color: '#334155', lineHeight: 1.55 }}>
-                    {foundEvList.map((ev, evIdx) => (
-                      <li key={evIdx}>{ev}</li>
-                    ))}
-                  </ul>
+                  {canEdit ? (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                      {(Array.isArray(foundEvidences) && foundEvidences.length > 0 ? foundEvidences : ['']).map((evText, evIdx, evArr) => (
+                        <div key={evIdx} style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          <span style={{ color: '#0F766E', fontWeight: 900, fontSize: '1rem', lineHeight: 1, flexShrink: 0 }}>
+                            •
+                          </span>
+                          <input
+                            type="text"
+                            value={evText}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setFoundEvidences((prev) => {
+                                const next = [...prev];
+                                next[evIdx] = val;
+                                return next;
+                              });
+                            }}
+                            placeholder={`ระบุหลักฐานที่ ${evIdx + 1} (เช่น สอบทานเอกสาร..., สัมภาษณ์..., สังเกตการณ์...)`}
+                            style={{
+                              flex: 1,
+                              padding: '0.4rem 0.65rem',
+                              borderRadius: '6px',
+                              border: '1px solid #CBD5E1',
+                              fontSize: '0.8rem',
+                              background: '#FFFFFF',
+                              color: '#1E293B',
+                            }}
+                          />
+                          {evArr.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setFoundEvidences((prev) => {
+                                  const filtered = prev.filter((_, i) => i !== evIdx);
+                                  return filtered.length > 0 ? filtered : [''];
+                                });
+                              }}
+                              title="ลบรายการหลักฐานนี้"
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                padding: '5px',
+                                borderRadius: '6px',
+                                border: '1px solid #FECACA',
+                                background: '#FEF2F2',
+                                color: '#DC2626',
+                                cursor: 'pointer',
+                                flexShrink: 0,
+                              }}
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <ul style={{ margin: 0, paddingLeft: '1.25rem', listStyleType: 'disc', color: '#334155', lineHeight: 1.55 }}>
+                      {nonEmptyList.map((ev, evIdx) => (
+                        <li key={evIdx}>{ev}</li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
               );
             })()}

@@ -14,6 +14,7 @@ import {
   requestOfiEditUnlock,
   reviewOfiEditUnlock,
   relockOfiEdit,
+  resolveOfiFoundEvidences,
   OFI_IMPLEMENT_OPTIONS,
   OFI_STATUS_OPTIONS,
   OFI_STATUS_CONFIG,
@@ -229,7 +230,7 @@ export default function OfiHubPage() {
         const itemCode = (item.sourceItem || item.item || '').toLowerCase();
         const expected = (item.sourceExpectedEvidence || item.expectedEvidence || '').toLowerCase();
         const findings = (item.sourceFindings || item.findings || '').toLowerCase();
-        const foundEvs = (Array.isArray(item.sourceFoundEvidences) ? item.sourceFoundEvidences : Array.isArray(item.foundEvidences) ? item.foundEvidences : []).join(' ').toLowerCase();
+        const foundEvs = resolveOfiFoundEvidences(item, iaAudits).join(' ').toLowerCase();
         const recommendation = (item.sourceRecommendation || item.recommendation || '').toLowerCase();
         const remark = (item.remark || '').toLowerCase();
         const deptNames = (item.departments || []).join(' ').toLowerCase();
@@ -278,7 +279,7 @@ export default function OfiHubPage() {
 
       return true;
     });
-  }, [yearOfiItems, searchQuery, implementFilter, statusFilter, departmentFilter, onlyPendingUnlock]);
+  }, [yearOfiItems, iaAudits, searchQuery, implementFilter, statusFilter, departmentFilter, onlyPendingUnlock]);
 
   const isOfiEditingLocked = Boolean(yearlyConfig?.ofiEditingDisabled);
 
@@ -1875,11 +1876,7 @@ export default function OfiHubPage() {
                           </div>
 
                           {(() => {
-                            const foundEvList = Array.isArray(item.sourceFoundEvidences) && item.sourceFoundEvidences.length > 0
-                              ? item.sourceFoundEvidences
-                              : Array.isArray(item.foundEvidences) && item.foundEvidences.length > 0
-                                ? item.foundEvidences
-                                : [];
+                            const foundEvList = resolveOfiFoundEvidences(item, iaAudits);
                             if (foundEvList.length === 0) return null;
                             return (
                               <div style={{ marginTop: '6px', paddingTop: '6px', borderTop: '1px dashed #E2E8F0' }}>
@@ -2709,6 +2706,7 @@ export default function OfiHubPage() {
         ofiItem={selectedOfiForDetail}
         onSave={handleSaveDetails}
         editPermission={currentOfiPermission}
+        iaAudits={iaAudits}
       />
 
       {/* Edit Unlock Request / Review Modal */}
