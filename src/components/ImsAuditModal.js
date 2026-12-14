@@ -46,7 +46,7 @@ export default function ImsAuditModal({
     auditors: [{ id: '', name: '', email: '', department: '' }],
     auditees: [{ id: '', name: '', department: '', email: '' }],
     topic: IMS_AUDIT_TOPICS[0] || '',
-    auditItems: [{ id: 'item-1', item: '', clauses: '', expectedEvidence: '', findings: '', recommendation: '', result: 'C' }],
+    auditItems: [{ id: 'item-1', item: '', clauses: '', expectedEvidence: '', findings: '', foundEvidences: [''], recommendation: '', result: 'C' }],
     item: '',
     clauses: '',
     expectedEvidence: '',
@@ -194,7 +194,7 @@ export default function ImsAuditModal({
         }
       }
 
-      // 3. Parse Audit Items (supports both new auditItems array and legacy single item/clauses/expectedEvidence/findings/recommendation/result)
+      // 3. Parse Audit Items (supports both new auditItems array and legacy single item/clauses/expectedEvidence/findings/foundEvidences/recommendation/result)
       const existingAuditItems =
         Array.isArray(auditData.auditItems) && auditData.auditItems.length > 0
           ? auditData.auditItems.map((it, idx) => ({
@@ -203,6 +203,10 @@ export default function ImsAuditModal({
               clauses: it.clauses || '',
               expectedEvidence: it.expectedEvidence || '',
               findings: it.findings !== undefined ? it.findings : (idx === 0 ? (auditData.findings || '') : ''),
+              foundEvidences:
+                Array.isArray(it.foundEvidences) && it.foundEvidences.length > 0
+                  ? it.foundEvidences
+                  : [''],
               recommendation: it.recommendation !== undefined ? it.recommendation : (idx === 0 ? (auditData.recommendation || '') : ''),
               result: it.result || auditData.result || 'C',
             }))
@@ -213,6 +217,10 @@ export default function ImsAuditModal({
                 clauses: auditData.clauses || '',
                 expectedEvidence: auditData.expectedEvidence || '',
                 findings: auditData.findings || '',
+                foundEvidences:
+                  Array.isArray(auditData.foundEvidences) && auditData.foundEvidences.length > 0
+                    ? auditData.foundEvidences
+                    : [''],
                 recommendation: auditData.recommendation || '',
                 result: auditData.result || 'C',
               },
@@ -243,7 +251,7 @@ export default function ImsAuditModal({
         auditors: [{ id: '', name: '', email: '', department: '' }],
         auditees: [{ id: '', name: '', department: '' }],
         topic: IMS_AUDIT_TOPICS[0] || '',
-        auditItems: [{ id: `item-${Date.now()}`, item: '', clauses: '', expectedEvidence: '', findings: '', recommendation: '', result: 'C' }],
+        auditItems: [{ id: `item-${Date.now()}`, item: '', clauses: '', expectedEvidence: '', findings: '', foundEvidences: [''], recommendation: '', result: 'C' }],
         item: '',
         clauses: '',
         expectedEvidence: '',
@@ -348,7 +356,7 @@ export default function ImsAuditModal({
       ...prev,
       auditItems: [
         ...(prev.auditItems || []),
-        { id: `item-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, item: '', clauses: '', expectedEvidence: '', findings: '', recommendation: '', result: 'C' },
+        { id: `item-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, item: '', clauses: '', expectedEvidence: '', findings: '', foundEvidences: [''], recommendation: '', result: 'C' },
       ],
     }));
   };
@@ -361,7 +369,7 @@ export default function ImsAuditModal({
         auditItems:
           next.length > 0
             ? next
-            : [{ id: `item-${Date.now()}`, item: '', clauses: '', expectedEvidence: '', findings: '', recommendation: '', result: 'C' }],
+            : [{ id: `item-${Date.now()}`, item: '', clauses: '', expectedEvidence: '', findings: '', foundEvidences: [''], recommendation: '', result: 'C' }],
       };
     });
   };
@@ -370,6 +378,35 @@ export default function ImsAuditModal({
     setFormData((prev) => {
       const next = [...(prev.auditItems || [])];
       next[idx] = { ...next[idx], [field]: value };
+      return { ...prev, auditItems: next };
+    });
+  };
+
+  const handleAddFoundEvidence = (itemIdx) => {
+    setFormData((prev) => {
+      const next = [...(prev.auditItems || [])];
+      const currentList = Array.isArray(next[itemIdx]?.foundEvidences) ? next[itemIdx].foundEvidences : [''];
+      next[itemIdx] = { ...next[itemIdx], foundEvidences: [...currentList, ''] };
+      return { ...prev, auditItems: next };
+    });
+  };
+
+  const handleRemoveFoundEvidence = (itemIdx, evIdx) => {
+    setFormData((prev) => {
+      const next = [...(prev.auditItems || [])];
+      const currentList = Array.isArray(next[itemIdx]?.foundEvidences) ? next[itemIdx].foundEvidences : [''];
+      const filtered = currentList.filter((_, i) => i !== evIdx);
+      next[itemIdx] = { ...next[itemIdx], foundEvidences: filtered.length > 0 ? filtered : [''] };
+      return { ...prev, auditItems: next };
+    });
+  };
+
+  const handleFoundEvidenceChange = (itemIdx, evIdx, value) => {
+    setFormData((prev) => {
+      const next = [...(prev.auditItems || [])];
+      const currentList = Array.isArray(next[itemIdx]?.foundEvidences) ? [...next[itemIdx].foundEvidences] : [''];
+      currentList[evIdx] = value;
+      next[itemIdx] = { ...next[itemIdx], foundEvidences: currentList };
       return { ...prev, auditItems: next };
     });
   };
@@ -417,6 +454,9 @@ export default function ImsAuditModal({
         clauses: (it.clauses || '').trim(),
         expectedEvidence: (it.expectedEvidence || '').trim(),
         findings: isApproved ? (it.findings || '').trim() : '',
+        foundEvidences: isApproved
+          ? (Array.isArray(it.foundEvidences) ? it.foundEvidences.map((ev) => (ev || '').trim()).filter(Boolean) : [])
+          : [],
         recommendation: isApproved ? (it.recommendation || '').trim() : '',
         result: isApproved ? (it.result || 'C') : '',
       }))
@@ -489,8 +529,13 @@ export default function ImsAuditModal({
     const isResubmitting = formData.status === 'RETURNED_FOR_REVISION';
     let newStatus = isResubmitting ? 'PENDING_LEAD_APPROVAL' : formData.status;
 
-    // If report was approved and auditor entered findings/recommendation on any item, transition to COMPLETED
-    if (isApproved && validAuditItems.some((it) => it.findings || it.recommendation)) {
+    // If report was approved and auditor entered findings/evidences/recommendation on any item, transition to COMPLETED
+    if (
+      isApproved &&
+      validAuditItems.some(
+        (it) => it.findings || (it.foundEvidences && it.foundEvidences.length > 0) || it.recommendation
+      )
+    ) {
       newStatus = 'COMPLETED';
     }
 
@@ -520,6 +565,7 @@ export default function ImsAuditModal({
         auditeeDepartment: validAuditees[0]?.department || '',
         // If not yet approved by Lead IA, prevent entering findings into the record
         findings: combinedFindingsText,
+        foundEvidences: isApproved && validAuditItems.length === 1 ? validAuditItems[0].foundEvidences : [],
         recommendation: combinedRecommendationText,
         result: overallResult,
         status: newStatus,
@@ -1530,6 +1576,90 @@ export default function ImsAuditModal({
                               fontFamily: 'inherit',
                             }}
                           />
+                        </div>
+
+                        {/* รายการหลักฐานที่ตรวจพบ (สอบทานเอกสาร/การสัมภาษณ์/การสังเกตการณ์) — Bullet List */}
+                        <div style={{ marginBottom: '0.75rem' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.35rem', flexWrap: 'wrap', gap: '6px' }}>
+                            <label
+                              style={{
+                                fontSize: '0.825rem',
+                                fontWeight: 600,
+                                color: '#334155',
+                                margin: 0,
+                              }}
+                            >
+                              รายการหลักฐานที่ตรวจพบ (สอบทานเอกสาร/การสัมภาษณ์/การสังเกตการณ์)
+                            </label>
+                            <button
+                              type="button"
+                              onClick={() => handleAddFoundEvidence(idx)}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '4px',
+                                padding: '3px 9px',
+                                borderRadius: '6px',
+                                border: '1px solid #16A34A',
+                                background: '#FFFFFF',
+                                color: '#15803D',
+                                fontSize: '0.75rem',
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              <Plus size={13} />
+                              <span>เพิ่มรายการ</span>
+                            </button>
+                          </div>
+
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                            {(Array.isArray(auditItem.foundEvidences) && auditItem.foundEvidences.length > 0
+                              ? auditItem.foundEvidences
+                              : ['']
+                            ).map((evText, evIdx, evArr) => (
+                              <div key={evIdx} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                <span style={{ color: '#15803D', fontWeight: 900, fontSize: '1.1rem', lineHeight: 1, flexShrink: 0 }}>
+                                  •
+                                </span>
+                                <input
+                                  type="text"
+                                  value={evText}
+                                  onChange={(e) => handleFoundEvidenceChange(idx, evIdx, e.target.value)}
+                                  placeholder={`ระบุหลักฐานที่ ${evIdx + 1} (เช่น สอบทานเอกสาร..., สัมภาษณ์..., สังเกตการณ์...)`}
+                                  style={{
+                                    flex: 1,
+                                    padding: '0.5rem 0.7rem',
+                                    borderRadius: '8px',
+                                    border: '1px solid #CBD5E1',
+                                    fontSize: '0.85rem',
+                                    background: '#FFFFFF',
+                                  }}
+                                />
+                                {evArr.length > 1 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRemoveFoundEvidence(idx, evIdx)}
+                                    title="ลบรายการหลักฐานนี้"
+                                    style={{
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      justifyContent: 'center',
+                                      padding: '6px',
+                                      borderRadius: '6px',
+                                      border: '1px solid #FECACA',
+                                      background: '#FEF2F2',
+                                      color: '#DC2626',
+                                      cursor: 'pointer',
+                                      flexShrink: 0,
+                                    }}
+                                  >
+                                    <Trash2 size={14} />
+                                  </button>
+                                )}
+                              </div>
+                            ))}
+                          </div>
                         </div>
 
                         {/* Recommendation per Item */}

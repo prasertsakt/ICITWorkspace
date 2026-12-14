@@ -235,11 +235,15 @@ export default function ImsAuditPage() {
         const matchFindings =
           audit.findings?.toLowerCase().includes(q) ||
           audit.recommendation?.toLowerCase().includes(q) ||
+          (Array.isArray(audit.foundEvidences) &&
+            audit.foundEvidences.some((ev) => ev?.toLowerCase().includes(q))) ||
           (Array.isArray(audit.auditItems) &&
             audit.auditItems.some(
               (it) =>
                 it.findings?.toLowerCase().includes(q) ||
-                it.recommendation?.toLowerCase().includes(q)
+                it.recommendation?.toLowerCase().includes(q) ||
+                (Array.isArray(it.foundEvidences) &&
+                  it.foundEvidences.some((ev) => ev?.toLowerCase().includes(q)))
             ));
         if (
           !matchTopic &&

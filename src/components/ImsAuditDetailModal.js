@@ -473,6 +473,27 @@ export default function ImsAuditDetailModal({
                             {it.findings}
                           </div>
                         )}
+                        {Array.isArray(it.foundEvidences) && it.foundEvidences.length > 0 && (
+                          <div
+                            style={{
+                              fontSize: '0.85rem',
+                              color: '#1E293B',
+                              lineHeight: 1.55,
+                              borderTop: '1px dashed #CBD5E1',
+                              paddingTop: '0.4rem',
+                              marginTop: '0.35rem',
+                            }}
+                          >
+                            <div style={{ fontWeight: 700, color: '#0F766E', marginBottom: '0.2rem' }}>
+                              รายการหลักฐานที่ตรวจพบ (สอบทานเอกสาร/การสัมภาษณ์/การสังเกตการณ์):
+                            </div>
+                            <ul style={{ margin: 0, paddingLeft: '1.25rem', listStyleType: 'disc' }}>
+                              {it.foundEvidences.map((ev, evIdx) => (
+                                <li key={evIdx}>{ev}</li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
                         {it.recommendation && (
                           <div
                             style={{
@@ -569,6 +590,43 @@ export default function ImsAuditDetailModal({
               >
                 {audit.findings || '(ยังไม่มีการบันทึกข้อค้นพบ)'}
               </div>
+
+              {/* รายการหลักฐานที่ตรวจพบ */}
+              {(() => {
+                const singleFoundEvidences =
+                  Array.isArray(audit.auditItems) && audit.auditItems.length === 1 && Array.isArray(audit.auditItems[0]?.foundEvidences)
+                    ? audit.auditItems[0].foundEvidences
+                    : Array.isArray(audit.foundEvidences)
+                      ? audit.foundEvidences
+                      : [];
+                if (singleFoundEvidences.length === 0) return null;
+                return (
+                  <>
+                    <div style={{ color: '#64748B', fontWeight: 500 }}>
+                      รายการหลักฐานที่ตรวจพบ
+                      <div style={{ fontSize: '0.75rem', color: '#94A3B8' }}>
+                        (สอบทานเอกสาร/การสัมภาษณ์/การสังเกตการณ์)
+                      </div>
+                    </div>
+                    <div
+                      style={{
+                        color: '#1E293B',
+                        lineHeight: 1.6,
+                        background: '#F8FAFC',
+                        padding: '0.75rem 1rem',
+                        borderRadius: '8px',
+                        border: '1px solid #E2E8F0',
+                      }}
+                    >
+                      <ul style={{ margin: 0, paddingLeft: '1.25rem', listStyleType: 'disc' }}>
+                        {singleFoundEvidences.map((ev, idx) => (
+                          <li key={idx}>{ev}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  </>
+                );
+              })()}
 
               {/* Recommendation */}
               <div style={{ color: '#64748B', fontWeight: 500 }}>Recommendation</div>
