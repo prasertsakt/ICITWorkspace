@@ -229,6 +229,7 @@ export default function OfiHubPage() {
         const itemCode = (item.sourceItem || item.item || '').toLowerCase();
         const expected = (item.sourceExpectedEvidence || item.expectedEvidence || '').toLowerCase();
         const findings = (item.sourceFindings || item.findings || '').toLowerCase();
+        const foundEvs = (Array.isArray(item.sourceFoundEvidences) ? item.sourceFoundEvidences : Array.isArray(item.foundEvidences) ? item.foundEvidences : []).join(' ').toLowerCase();
         const recommendation = (item.sourceRecommendation || item.recommendation || '').toLowerCase();
         const remark = (item.remark || '').toLowerCase();
         const deptNames = (item.departments || []).join(' ').toLowerCase();
@@ -240,6 +241,7 @@ export default function OfiHubPage() {
           itemCode.includes(query) ||
           expected.includes(query) ||
           findings.includes(query) ||
+          foundEvs.includes(query) ||
           recommendation.includes(query) ||
           remark.includes(query) ||
           deptNames.includes(query) ||
@@ -1871,6 +1873,27 @@ export default function OfiHubPage() {
                               {item.sourceFindings || item.findings || '-'}
                             </p>
                           </div>
+
+                          {(() => {
+                            const foundEvList = Array.isArray(item.sourceFoundEvidences) && item.sourceFoundEvidences.length > 0
+                              ? item.sourceFoundEvidences
+                              : Array.isArray(item.foundEvidences) && item.foundEvidences.length > 0
+                                ? item.foundEvidences
+                                : [];
+                            if (foundEvList.length === 0) return null;
+                            return (
+                              <div style={{ marginTop: '6px', paddingTop: '6px', borderTop: '1px dashed #E2E8F0' }}>
+                                <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#0F766E', marginBottom: '2px' }}>
+                                  รายการหลักฐานที่ตรวจพบ:
+                                </div>
+                                <ul style={{ margin: 0, paddingLeft: '1.15rem', listStyleType: 'disc', color: '#334155', fontSize: '0.8rem', lineHeight: 1.45 }}>
+                                  {foundEvList.map((ev, evIdx) => (
+                                    <li key={evIdx}>{ev}</li>
+                                  ))}
+                                </ul>
+                              </div>
+                            );
+                          })()}
 
                           {(item.sourceRecommendation || item.recommendation) && (
                             <div style={{ marginTop: '6px', paddingTop: '6px', borderTop: '1px dashed #E2E8F0' }}>

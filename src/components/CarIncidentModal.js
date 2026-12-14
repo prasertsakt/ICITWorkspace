@@ -530,10 +530,20 @@ export default function CarIncidentModal({
     const baseFindings = firstNcItem
       ? (firstNcItem.findings || audit.findings || audit.description || '')
       : (audit.findings || audit.description || '');
+    const rawEvidences = firstNcItem
+      ? (Array.isArray(firstNcItem.foundEvidences) && firstNcItem.foundEvidences.length > 0 ? firstNcItem.foundEvidences : audit.foundEvidences)
+      : audit.foundEvidences;
+    const resolvedFoundEvidences = Array.isArray(rawEvidences)
+      ? rawEvidences.map((ev) => String(ev || '').trim()).filter(Boolean)
+      : [];
+    const evidenceBlock = resolvedFoundEvidences.length > 0
+      ? `\n\nรายการหลักฐานที่ตรวจพบ (สอบทานเอกสาร/การสัมภาษณ์/การสังเกตการณ์):\n${resolvedFoundEvidences.map((ev) => `• ${ev}`).join('\n')}`
+      : '';
     const itemLabel = audit.itemIndex || (firstNcItem ? (audit.auditItems.indexOf(firstNcItem) + 1) : '');
     const itemPrefix = (audit.sourceAuditItemId || firstNcItem) && resolvedItemText ? `[รายการที่ ${itemLabel}: ${resolvedItemText}]\n` : '';
+    const fullDescription = `${itemPrefix && !baseFindings.includes(resolvedItemText) ? `${itemPrefix}${baseFindings}`.trim() : baseFindings}${evidenceBlock}`.trim();
     setClauses(resolvedClauses);
-    setDescription(itemPrefix && !baseFindings.includes(resolvedItemText) ? `${itemPrefix}${baseFindings}`.trim() : baseFindings);
+    setDescription(fullDescription);
     setSourceAuditId(audit.sourceAuditId || audit.id);
     setSourceAuditItemId(audit.sourceAuditItemId || firstNcItem?.id || null);
     setSourceAuditCode(audit.auditCode || audit.docNumber || audit.id);
@@ -3316,12 +3326,14 @@ export default function CarIncidentModal({
                   const matchTopic = (audit.topic || '').toLowerCase().includes(q);
                   const matchItem = (audit.item || '').toLowerCase().includes(q);
                   const matchFindings = (audit.findings || audit.description || '').toLowerCase().includes(q);
+                  const matchFoundEvidences = Array.isArray(audit.foundEvidences)
+                    && audit.foundEvidences.some((ev) => String(ev || '').toLowerCase().includes(q));
                   const matchClauses = (audit.clauses || audit.clause || '').toLowerCase().includes(q);
                   const matchAuditor =
                     (Array.isArray(audit.auditors) && audit.auditors.some((a) => (a.name || '').toLowerCase().includes(q))) ||
                     (audit.auditor1Name || '').toLowerCase().includes(q) ||
                     (audit.auditor2Name || '').toLowerCase().includes(q);
-                  return matchDoc || matchTopic || matchItem || matchFindings || matchClauses || matchAuditor;
+                  return matchDoc || matchTopic || matchItem || matchFindings || matchFoundEvidences || matchClauses || matchAuditor;
                 });
 
                 if (filtered.length > 0) {
@@ -3492,6 +3504,18 @@ export default function CarIncidentModal({
                             <div style={{ fontSize: '0.8rem', color: '#475569', whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>
                               {audit.findings || audit.description || '-'}
                             </div>
+                            {Array.isArray(audit.foundEvidences) && audit.foundEvidences.filter((ev) => String(ev || '').trim()).length > 0 && (
+                              <div style={{ marginTop: '6px', paddingTop: '6px', borderTop: '1px dashed #E2E8F0' }}>
+                                <div style={{ fontSize: '0.73rem', fontWeight: 700, color: '#0F766E', marginBottom: '2px' }}>
+                                  รายการหลักฐานที่ตรวจพบ:
+                                </div>
+                                <ul style={{ margin: 0, paddingLeft: '16px', fontSize: '0.76rem', color: '#475569', lineHeight: 1.45 }}>
+                                  {audit.foundEvidences.filter((ev) => String(ev || '').trim()).map((ev, evIdx) => (
+                                    <li key={evIdx}>{ev}</li>
+                                  ))}
+                                </ul>
+                              </div>
+                            )}
                           </div>
                         );
                       })}

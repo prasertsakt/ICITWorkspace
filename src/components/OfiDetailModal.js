@@ -311,6 +311,26 @@ export default function OfiDetailModal({
               <span style={{ color: '#64748B', fontWeight: 600 }}>สิ่งที่ตรวจพบ (Findings): </span>
               <span style={{ color: '#334155' }}>{ofiItem.sourceFindings || ofiItem.findings || '-'}</span>
             </div>
+            {(() => {
+              const foundEvList = Array.isArray(ofiItem.sourceFoundEvidences) && ofiItem.sourceFoundEvidences.length > 0
+                ? ofiItem.sourceFoundEvidences
+                : Array.isArray(ofiItem.foundEvidences) && ofiItem.foundEvidences.length > 0
+                  ? ofiItem.foundEvidences
+                  : [];
+              if (foundEvList.length === 0) return null;
+              return (
+                <div style={{ gridColumn: '1 / -1' }}>
+                  <div style={{ color: '#0F766E', fontWeight: 600, marginBottom: '2px' }}>
+                    รายการหลักฐานที่ตรวจพบ (สอบทานเอกสาร/การสัมภาษณ์/การสังเกตการณ์):
+                  </div>
+                  <ul style={{ margin: 0, paddingLeft: '1.25rem', listStyleType: 'disc', color: '#334155', lineHeight: 1.55 }}>
+                    {foundEvList.map((ev, evIdx) => (
+                      <li key={evIdx}>{ev}</li>
+                    ))}
+                  </ul>
+                </div>
+              );
+            })()}
             {(ofiItem.sourceRecommendation || ofiItem.recommendation) && (
               <div style={{ gridColumn: '1 / -1' }}>
                 <span style={{ color: '#64748B', fontWeight: 600 }}>ข้อเสนอแนะ (Recommendation): </span>

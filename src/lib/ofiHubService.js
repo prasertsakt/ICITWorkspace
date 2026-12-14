@@ -171,6 +171,7 @@ export async function importOfiFromAudits(fiscalYear, audits, actor) {
               sourceClauses: it.clauses || '',
               sourceExpectedEvidence: it.expectedEvidence || '',
               sourceFindings: it.findings || audit.findings || '',
+              sourceFoundEvidences: Array.isArray(it.foundEvidences) ? it.foundEvidences : (Array.isArray(audit.foundEvidences) ? audit.foundEvidences : []),
               sourceRecommendation: it.recommendation || audit.recommendation || '',
             });
           }
@@ -183,6 +184,7 @@ export async function importOfiFromAudits(fiscalYear, audits, actor) {
           sourceItem: audit.item || '',
           sourceClauses: audit.clauses || '',
           sourceExpectedEvidence: audit.expectedEvidence || '',
+          sourceFoundEvidences: Array.isArray(audit.foundEvidences) ? audit.foundEvidences : [],
         });
       }
     } else if (audit.result === 'OFI' || audit.overallResult === 'OFI') {
@@ -192,6 +194,7 @@ export async function importOfiFromAudits(fiscalYear, audits, actor) {
         sourceItem: audit.item || '',
         sourceClauses: audit.clauses || '',
         sourceExpectedEvidence: audit.expectedEvidence || '',
+        sourceFoundEvidences: Array.isArray(audit.foundEvidences) ? audit.foundEvidences : [],
       });
     }
   }
@@ -273,6 +276,7 @@ export async function importOfiFromAudits(fiscalYear, audits, actor) {
       sourceClauses,
       sourceExpectedEvidence,
       sourceFindings,
+      sourceFoundEvidences,
       sourceRecommendation,
     } = candidate;
     if (isDuplicate(candidate)) {
@@ -290,6 +294,7 @@ export async function importOfiFromAudits(fiscalYear, audits, actor) {
       sourceItem: sourceItem || '',
       sourceExpectedEvidence: sourceExpectedEvidence || '',
       sourceFindings: sourceFindings !== undefined ? sourceFindings : (audit.findings || ''),
+      sourceFoundEvidences: Array.isArray(sourceFoundEvidences) ? sourceFoundEvidences : (Array.isArray(audit.foundEvidences) ? audit.foundEvidences : []),
       sourceRecommendation: sourceRecommendation !== undefined ? sourceRecommendation : (audit.recommendation || ''),
       sourceStandard: audit.isoStandard || audit.standard || 'IMS 9001/27001',
       sourceAuditDate: audit.auditDate || '',

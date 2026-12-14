@@ -240,6 +240,9 @@ export default function CarIncidentHubPage() {
                 clauses: it.clauses || audit.clauses || '',
                 expectedEvidence: it.expectedEvidence || audit.expectedEvidence || '',
                 findings: it.findings || audit.findings || '',
+                foundEvidences: Array.isArray(it.foundEvidences) && it.foundEvidences.length > 0
+                  ? it.foundEvidences
+                  : (Array.isArray(audit.foundEvidences) ? audit.foundEvidences : []),
                 recommendation: it.recommendation || audit.recommendation || '',
                 isAlreadyImported: Boolean(existingCar),
                 existingCarDocNumber: existingCar?.docNumber || null,
