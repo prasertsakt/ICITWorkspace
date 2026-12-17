@@ -124,17 +124,70 @@ export default function OrganizationPage() {
     };
   }, []);
 
-  // Filtered personnel
+  // Filtered & sorted personnel (ordered by คณะผู้บริหาร -> ฝ่าย -> หัวหน้าฝ่าย -> ชื่อ)
   const activePersonnel = personnelList.filter((p) => p.status === PERSONNEL_STATUS.ACTIVE);
-  const filteredPersonnel = personnelList.filter((p) => {
-    const matchesSearch =
-      searchTerm === '' ||
-      p.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      p.email?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      p.position?.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesDept = selectedDept === 'ALL' || p.department === selectedDept;
-    return matchesSearch && matchesDept;
-  });
+  const filteredPersonnel = personnelList
+    .filter((p) => {
+      const matchesSearch =
+        searchTerm === '' ||
+        p.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        p.email?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        p.position?.toLowerCase().includes(searchTerm.toLowerCase());
+      const matchesDept = selectedDept === 'ALL' || p.department === selectedDept;
+      return matchesSearch && matchesDept;
+    })
+    .sort((a, b) => {
+      const getDeptRank = (deptName) => {
+        const idx = PREDEFINED_DEPARTMENTS.indexOf(deptName);
+        return idx === -1 ? PREDEFINED_DEPARTMENTS.length : idx;
+      };
+
+      const deptRankA = getDeptRank(a.department);
+      const deptRankB = getDeptRank(b.department);
+      if (deptRankA !== deptRankB) return deptRankA - deptRankB;
+
+      // If both belong to unlisted departments, sort by department name
+      if (deptRankA === PREDEFINED_DEPARTMENTS.length && (a.department || '') !== (b.department || '')) {
+        return (a.department || '').localeCompare(b.department || '', 'th');
+      }
+
+      // Within คณะผู้บริหาร: follow executiveList order
+      if (a.department === 'คณะผู้บริหาร') {
+        const getExecRank = (person) => {
+          const idx = executiveList.findIndex(
+            (e) =>
+              (e.personnelId && e.personnelId === person.id) ||
+              (e.email && person.email && e.email.toLowerCase() === person.email.toLowerCase()) ||
+              (e.name && person.name && e.name === person.name)
+          );
+          return idx === -1 ? executiveList.length : idx;
+        };
+        const execRankA = getExecRank(a);
+        const execRankB = getExecRank(b);
+        if (execRankA !== execRankB) return execRankA - execRankB;
+      }
+
+      // Within a department: Head of Department comes first
+      const deptConfig =
+        departmentList.find((d) => d.name === a.department) ||
+        INITIAL_DEPARTMENTS.find((d) => d.name === a.department);
+      if (deptConfig?.headPersonnelId) {
+        const isHeadA =
+          a.id === deptConfig.headPersonnelId ||
+          (a.email && a.email === deptConfig.headPersonnelId);
+        const isHeadB =
+          b.id === deptConfig.headPersonnelId ||
+          (b.email && b.email === deptConfig.headPersonnelId);
+        if (isHeadA !== isHeadB) return isHeadA ? -1 : 1;
+      }
+
+      // Active status before inactive
+      const activeA = a.status === PERSONNEL_STATUS.ACTIVE ? 0 : 1;
+      const activeB = b.status === PERSONNEL_STATUS.ACTIVE ? 0 : 1;
+      if (activeA !== activeB) return activeA - activeB;
+
+      return (a.name || '').localeCompare(b.name || '', 'th');
+    });
 
   return (
     <div className="main-container">
